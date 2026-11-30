@@ -59,11 +59,17 @@ export default function SqlPage() {
   return isLeadership(user?.role) ? <ManagerQueue /> : <MySqls />;
 }
 
+/** One card per account: the newest SQL (the list comes newest first), so a resubmission replaces the old one. */
+function latestPerAccount(rows: SqlRow[]) {
+  const seen = new Set<string>();
+  return rows.filter((r) => (seen.has(r.accountId) ? false : (seen.add(r.accountId), true)));
+}
+
 /** Manager (M5-1, M5-3): every SQL waits here to be validated and handed to an AE — nothing is auto-assigned. */
 function ManagerQueue() {
   const [tab, setTab] = useState<'queue' | 'all'>('queue');
   const queue = useQuery({ queryKey: ['queue'], queryFn: () => api.get<QueueRow[]>('/api/assignment/queue'), refetchInterval: 30_000 });
-  const all = useQuery({ queryKey: ['sql', 'all'], queryFn: () => api.get<SqlRow[]>('/api/sql') });
+  const all = useQuery({ queryKey: ['sql', 'all'], queryFn: () => api.get<SqlRow[]>('/api/sql').then(latestPerAccount) });
   const [review, setReview] = useState<string | null>(null);
   const [assign, setAssign] = useState<{ id: string; name: string } | null>(null);
   const rows = queue.data ?? [];
@@ -142,7 +148,7 @@ function ManagerQueue() {
 
 /** BDR view: every SQL they submitted and where it stands. */
 function MySqls() {
-  const { data, isLoading } = useQuery({ queryKey: ['sql', 'mine'], queryFn: () => api.get<SqlRow[]>('/api/sql'), refetchInterval: 30_000 });
+  const { data, isLoading } = useQuery({ queryKey: ['sql', 'mine'], queryFn: () => api.get<SqlRow[]>('/api/sql').then(latestPerAccount), refetchInterval: 30_000 });
   const approved = data?.filter((s) => s.status === 'QUALIFIED_SQL').length ?? 0;
   return (
     <div>
