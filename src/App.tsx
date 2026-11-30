@@ -14,7 +14,6 @@ const MeetingsPage = lazy(() => import('@/pages/MeetingsPage'));
 const PipelinePage = lazy(() => import('@/pages/PipelinePage'));
 const SqlPage = lazy(() => import('@/pages/SqlPage'));
 const TasksPage = lazy(() => import('@/pages/TasksPage'));
-const SequencesPage = lazy(() => import('@/pages/SequencesPage'));
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const TeamPage = lazy(() => import('@/pages/TeamPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
@@ -66,7 +65,6 @@ export default function App() {
         <Route path="sql" element={<Guard roles={['BDR', 'MANAGER']}><SqlPage /></Guard>} />
         <Route path="leads" element={<Guard roles={['BDR', 'MANAGER', 'ADMIN']}><LeadsPage /></Guard>} />
         <Route path="analytics" element={<Guard roles={['BDR', 'MANAGER', 'ADMIN']}><AnalyticsPage /></Guard>} />
-        <Route path="sequences" element={<Guard roles={['AE', 'MANAGER']}><SequencesPage /></Guard>} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="reports" element={<Guard roles={['MANAGER', 'ADMIN']}><ReportsPage /></Guard>} />
         <Route path="team" element={<Guard roles={['MANAGER', 'ADMIN']}><TeamPage /></Guard>} />
