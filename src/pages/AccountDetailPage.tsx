@@ -1,3 +1,4 @@
+import { EmailButton } from '@/components/EmailButton';
 import { WhatsAppButton } from '@/features/calls/WhatsApp';
 import { SequenceButton } from '@/features/outreach/Sequence';
 import { useEffect, useMemo, useState } from 'react';
@@ -286,7 +287,7 @@ function StakeholderRow({ s, onCall, highlight, accountId }: { s: StakeholderVie
       </div>
       <EngagementBadge status={s.engagement} />
       <div className="flex items-center gap-1">
-        {email && <a href={`mailto:${email.email}`} title={email.email}><Button size="icon" variant="ghost"><Mail className="h-4 w-4" /></Button></a>}
+        {email && <EmailButton to={email.email} />}
         {s.linkedinUrl && <a href={s.linkedinUrl.startsWith('http') ? s.linkedinUrl : `https://${s.linkedinUrl}`} target="_blank" rel="noreferrer"><Button size="icon" variant="ghost"><Linkedin className="h-4 w-4" /></Button></a>}
         {phone && !s.doNotContact && !s.masked && (
           <a href={`tel:${phone.e164}`} onClick={onCall} title={phone.e164}>
