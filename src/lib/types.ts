@@ -12,7 +12,7 @@ export type ActivityType = 'CALL' | 'EMAIL' | 'WHATSAPP' | 'LINKEDIN' | 'OFFICE_
 export type MeetingOutcome = 'COMPLETED_QUALIFIED' | 'COMPLETED_FOLLOW_UP' | 'COMPLETED_NOT_INTERESTED' | 'NO_SHOW' | 'RESCHEDULED' | 'DISQUALIFIED';
 export type MeetingLevel = 'L1' | 'L2' | 'L3' | 'OTHER';
 export type SqlStatus = 'PENDING_QUALIFICATION' | 'QUALIFIED_SQL' | 'REJECTED_NOT_ICP' | 'PENDING_SENIOR_CONNECTION'
-  | 'MEETING_BOOKED' | 'NO_SHOW' | 'DISQUALIFIED';
+  | 'MEETING_BOOKED' | 'NO_SHOW' | 'DISQUALIFIED' | 'RETURNED_TO_BDR';
 export type BusinessRelevance = 'FBP' | 'PAYROLL' | 'BOTH';
 export type IntentRating = 'LOW' | 'MEDIUM' | 'HIGH';
 

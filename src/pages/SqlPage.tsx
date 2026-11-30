@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, CalendarClock, CheckCircle2, ClipboardCheck, Hourglass, Inbox, MapPin, ShieldAlert, UserPlus, XCircle } from 'lucide-react';
+import { ArrowUpRight, CalendarClock, CheckCircle2, ClipboardCheck, Hourglass, Inbox, MapPin, RotateCcw, ShieldAlert, UserPlus, XCircle } from 'lucide-react';
 import { api } from '@/lib/api';
 import { isLeadership, useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
@@ -22,6 +22,7 @@ const STATUS: Record<SqlStatus, { label: string; color: string; icon: typeof Che
   QUALIFIED_SQL: { label: 'Qualified', color: C.forest, icon: CheckCircle2, step: 2 },
   REJECTED_NOT_ICP: { label: 'Rejected · not ICP', color: C.navy, icon: XCircle, step: 2 },
   DISQUALIFIED: { label: 'Disqualified', color: C.navy, icon: XCircle, step: 2 },
+  RETURNED_TO_BDR: { label: 'Sent back by AE', color: C.slate, icon: RotateCcw, step: 2 },
 };
 
 function StatusPill({ status, dark }: { status: SqlStatus; dark?: boolean }) {
@@ -36,7 +37,7 @@ function StatusPill({ status, dark }: { status: SqlStatus; dark?: boolean }) {
 /** Three dots: submitted → reviewed → with an AE. */
 function Track({ status, assigned }: { status: SqlStatus; assigned?: boolean }) {
   const at = assigned ? 3 : STATUS[status].step;
-  const bad = status === 'REJECTED_NOT_ICP' || status === 'DISQUALIFIED';
+  const bad = status === 'REJECTED_NOT_ICP' || status === 'DISQUALIFIED' || status === 'RETURNED_TO_BDR';
   return (
     <div className="flex items-center gap-1.5">
       {['Submitted', 'Reviewed', 'With AE'].map((l, i) => (
@@ -216,7 +217,7 @@ function SqlBoard({ rows, loading, showBdr }: { rows?: SqlRow[]; loading: boolea
                 {s.intentRating && <Chip>{humanize(s.intentRating)} intent</Chip>}
                 {s.smallException && <Chip tone="navy">Exception</Chip>}
               </div>
-              {(s.status === 'REJECTED_NOT_ICP' || s.status === 'DISQUALIFIED') && (s.rejectionReason || s.rejectionNote) && (
+              {(s.status === 'REJECTED_NOT_ICP' || s.status === 'DISQUALIFIED' || s.status === 'RETURNED_TO_BDR') && (s.rejectionReason || s.rejectionNote) && (
                 <div className="mt-3 rounded-xl bg-[#E9EBF3] px-3 py-2 text-[12px] text-[#202E64]">
                   {s.rejectionReason && <p><b>{s.rejectionReason}</b>{s.validatedBy && <span className="text-[#202E64]/70"> · {s.validatedBy}</span>}</p>}
                   {s.rejectionNote && <p className="mt-0.5 line-clamp-3 whitespace-pre-line">{s.rejectionNote}</p>}

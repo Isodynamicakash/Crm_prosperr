@@ -43,7 +43,7 @@ export function TemperatureBadge({ t }: { t?: Temperature | null }) {
 
 const sqlTone: Record<SqlStatus, Tone> = {
   PENDING_QUALIFICATION: 'warning', QUALIFIED_SQL: 'success', REJECTED_NOT_ICP: 'danger', PENDING_SENIOR_CONNECTION: 'warning',
-  MEETING_BOOKED: 'accent', NO_SHOW: 'danger', DISQUALIFIED: 'neutral',
+  MEETING_BOOKED: 'accent', NO_SHOW: 'danger', DISQUALIFIED: 'neutral', RETURNED_TO_BDR: 'warning',
 };
 export function SqlBadge({ status }: { status: SqlStatus }) {
   return <Badge tone={sqlTone[status]}>{humanize(status)}</Badge>;
