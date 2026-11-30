@@ -216,6 +216,12 @@ function SqlBoard({ rows, loading, showBdr }: { rows?: SqlRow[]; loading: boolea
                 {s.intentRating && <Chip>{humanize(s.intentRating)} intent</Chip>}
                 {s.smallException && <Chip tone="navy">Exception</Chip>}
               </div>
+              {(s.status === 'REJECTED_NOT_ICP' || s.status === 'DISQUALIFIED') && (s.rejectionReason || s.rejectionNote) && (
+                <div className="mt-3 rounded-xl bg-[#E9EBF3] px-3 py-2 text-[12px] text-[#202E64]">
+                  {s.rejectionReason && <p><b>{s.rejectionReason}</b>{s.validatedBy && <span className="text-[#202E64]/70"> · {s.validatedBy}</span>}</p>}
+                  {s.rejectionNote && <p className="mt-0.5 line-clamp-3 whitespace-pre-line">{s.rejectionNote}</p>}
+                </div>
+              )}
               <div className="mt-3"><Track status={s.status} /></div>
             </Link>
           );

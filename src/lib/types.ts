@@ -107,6 +107,7 @@ export interface SqlChecklist {
 export interface SqlRow {
   id: string; accountId: string; accountName: string; status: SqlStatus; submittedBy: string; submittedAt?: string;
   sizeBucket?: string; locationPriority?: string; smallException: boolean; intentRating?: IntentRating;
+  rejectionReason?: string; rejectionNote?: string; validatedBy?: string; validatedAt?: string;
 }
 export interface QueueRow {
   submissionId: string; status: SqlStatus; accountId: string; accountName: string; sizeBucket?: string; locationPriority?: string;
