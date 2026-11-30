@@ -25,8 +25,13 @@ const STATUS: Record<SqlStatus, { label: string; color: string; icon: typeof Che
   RETURNED_TO_BDR: { label: 'Sent back by AE', color: C.slate, icon: RotateCcw, step: 2 },
 };
 
+/** Any status the page doesn't know yet still renders instead of crashing the page. */
+function statusLook(status: string) {
+  return STATUS[status as SqlStatus] ?? { label: humanize(status), color: C.slate, icon: Hourglass, step: 1 };
+}
+
 function StatusPill({ status, dark }: { status: SqlStatus; dark?: boolean }) {
-  const s = STATUS[status];
+  const s = statusLook(status);
   return (
     <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold', dark ? 'bg-white/10 text-paper' : 'bg-brand-forest-50 text-brand-forest')}>
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.color }} />{s.label}
@@ -36,7 +41,7 @@ function StatusPill({ status, dark }: { status: SqlStatus; dark?: boolean }) {
 
 /** Three dots: submitted → reviewed → with an AE. */
 function Track({ status, assigned }: { status: SqlStatus; assigned?: boolean }) {
-  const at = assigned ? 3 : STATUS[status].step;
+  const at = assigned ? 3 : statusLook(status).step;
   const bad = status === 'REJECTED_NOT_ICP' || status === 'DISQUALIFIED' || status === 'RETURNED_TO_BDR';
   return (
     <div className="flex items-center gap-1.5">
@@ -205,7 +210,7 @@ function SqlBoard({ rows, loading, showBdr }: { rows?: SqlRow[]; loading: boolea
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {shown.map((s) => {
-          const S = STATUS[s.status];
+          const S = statusLook(s.status);
           return (
             <Link key={s.id} to={`/accounts/${s.accountId}`} className="group relative overflow-hidden rounded-[22px] border border-line/80 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-brand-forest/25 hover:shadow-[0_20px_40px_-26px_rgba(5,63,26,.65)]">
               <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: S.color }} />

@@ -7,6 +7,7 @@ import { AuthProvider } from '@/lib/auth';
 import { I18nProvider } from '@/lib/i18n';
 import { ApiError } from '@/lib/api';
 import App from './App';
+import { ErrorBoundary, clearReloadFlag, reloadForNewVersion } from '@/components/ErrorBoundary';
 import './index.css';
 
 // Reference data (dropdowns, cities, settings) rarely changes; everything else re-syncs every 20 s while the tab is open,
@@ -26,13 +27,17 @@ const queryClient = new QueryClient({
   },
 });
 
+// Vite fires this when an old tab can't load a page file from a newer deploy: reload once to get the new version.
+window.addEventListener('vite:preloadError', (e) => { if (reloadForNewVersion()) e.preventDefault(); });
+window.setTimeout(clearReloadFlag, 10_000);
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
       <BrowserRouter>
         <AuthProvider>
-          <App />
+          <ErrorBoundary><App /></ErrorBoundary>
           <Toaster position={window.matchMedia('(max-width: 1023px)').matches ? 'top-center' : 'bottom-right'} toastOptions={{ className: 'text-[13px]' }} closeButton />
         </AuthProvider>
       </BrowserRouter>

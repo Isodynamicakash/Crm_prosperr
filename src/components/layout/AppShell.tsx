@@ -15,6 +15,7 @@ import { CommandMenu } from './CommandMenu';
 import { navFor } from './nav';
 import { useT } from '@/lib/i18n';
 import { GoogleConnect } from '@/features/integrations/Google';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 const COLLAPSE_KEY = 'prosperr.sidebar';
 
@@ -131,7 +132,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar onSearch={() => setCmdOpen(true)} onMenu={() => setDrawer(true)} />
         <main className="app-main min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-canvas scrollbar-thin">
-          <div key={location.pathname} className="mx-auto max-w-[1360px] animate-[page-in_.35s_cubic-bezier(.16,1,.3,1)] px-3 pb-28 pt-4 sm:px-6 sm:py-6 lg:pb-6"><Outlet /></div>
+          <div key={location.pathname} className="mx-auto max-w-[1360px] animate-[page-in_.35s_cubic-bezier(.16,1,.3,1)] px-3 pb-28 pt-4 sm:px-6 sm:py-6 lg:pb-6"><ErrorBoundary><Outlet /></ErrorBoundary></div>
         </main>
       </div>
 
