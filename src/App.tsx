@@ -20,6 +20,7 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const LeadsPage = lazy(() => import('@/pages/LeadsPage'));
 const AnalyticsPage = lazy(() => import('@/pages/AnalyticsPage'));
 const PublicLeadPage = lazy(() => import('@/pages/PublicLeadPage'));
+const EmailLogsPage = lazy(() => import('@/pages/EmailLogsPage'));
 
 function Guard({ roles, children }: { roles: Role[]; children: JSX.Element }) {
   const { is } = useAuth();
@@ -66,6 +67,7 @@ export default function App() {
         <Route path="leads" element={<Guard roles={['BDR', 'MANAGER', 'ADMIN']}><LeadsPage /></Guard>} />
         <Route path="analytics" element={<Guard roles={['BDR', 'MANAGER', 'ADMIN']}><AnalyticsPage /></Guard>} />
         <Route path="tasks" element={<TasksPage />} />
+        <Route path="email-logs" element={<Guard roles={['BDR', 'AE', 'MANAGER', 'ADMIN']}><EmailLogsPage /></Guard>} />
         <Route path="reports" element={<Guard roles={['MANAGER', 'ADMIN']}><ReportsPage /></Guard>} />
         <Route path="team" element={<Guard roles={['MANAGER', 'ADMIN']}><TeamPage /></Guard>} />
         <Route path="settings" element={<Guard roles={['MANAGER', 'ADMIN']}><SettingsPage /></Guard>} />

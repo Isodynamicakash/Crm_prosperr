@@ -8,7 +8,8 @@ import { cn } from '@/lib/cn';
 import { humanize } from '@/lib/format';
 import type { City, Department, PicklistItem } from '@/lib/types';
 import { Badge, Button, Card, CardHeader, Checkbox, Field, Input, PageHeader, SectionHead, Select, SkeletonRows, Switch, Tabs, Textarea } from '@/components/ui/ui';
-import { Modal } from '@/components/ui/overlay';
+import { Confirm, Modal } from '@/components/ui/overlay';
+import { TemplateEditor } from '@/features/outreach/EmailComposer';
 import { stageLabel } from '@/components/ui/status';
 import { C, ChartCard, Donut, GroupedBars, SERIES } from '@/components/charts/kit';
 
@@ -476,6 +477,11 @@ interface Template { id: string; code: string; name: string; subject: string; bo
 function Templates() {
   const { data } = useQuery({ queryKey: ['templates'], queryFn: () => api.get<Template[]>('/api/admin/email-templates') });
   const [edit, setEdit] = useState<Template | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [del, setDel] = useState<Template | null>(null);
+  const remove = useAction((id: string) => api.del(`/api/email-templates/${id}`), {
+    success: 'Template deleted', invalidate: [['templates'], ['email-templates']], onSuccess: () => setDel(null),
+  });
   const save = useAction((t: Template) => api.put(`/api/admin/email-templates/${t.code}`, { name: t.name, subject: t.subject, body: t.body, active: t.active }), {
     success: 'Template saved — new emails use it from now on', invalidate: [['templates']], onSuccess: () => setEdit(null),
   });
@@ -486,7 +492,8 @@ function Templates() {
   );
   return (
     <div>
-      <SectionHead icon={<Mail />} title="Email templates" subtitle="Sequence and internal emails. Merge fields like {{First Name}} and {{Company}} fill in automatically." />
+      <SectionHead icon={<Mail />} title="Email templates" subtitle="Every active, non-internal template here shows up for BDRs in the stakeholder email picker. Merge fields like {{First Name}} and {{Company}} fill in automatically."
+        actions={<Button variant="primary" size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setCreating(true)}>New template</Button>} />
       <div className="grid gap-3 md:grid-cols-2">
         {data?.map((t) => (
           <button key={t.id} onClick={() => setEdit(t)} className="group flex flex-col rounded-[22px] border border-line/80 bg-white p-5 text-left transition-all hover:-translate-y-0.5 hover:border-brand-forest/25 hover:shadow-[0_18px_36px_-24px_rgba(5,63,26,.6)]">
@@ -499,7 +506,13 @@ function Templates() {
               <p className="truncate text-[13px] font-semibold"><Rich text={t.subject} /></p>
               <p className="mt-1.5 line-clamp-3 whitespace-pre-line text-[12px] leading-relaxed text-ink-muted"><Rich text={t.body} /></p>
             </div>
-            <span className="mt-3 flex items-center gap-1 text-[12px] font-semibold text-brand-forest opacity-0 transition-opacity group-hover:opacity-100"><Pencil className="h-3 w-3" />Edit template</span>
+            <span className="mt-3 flex items-center gap-3 text-[12px] font-semibold text-brand-forest opacity-0 transition-opacity group-hover:opacity-100">
+              <span className="flex items-center gap-1"><Pencil className="h-3 w-3" />Edit template</span>
+              {t.code.startsWith('CUSTOM_') && (
+                <span role="button" tabIndex={0} className="flex items-center gap-1 text-danger" onClick={(e) => { e.stopPropagation(); setDel(t); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setDel(t); } }}><Trash2 className="h-3 w-3" />Delete</span>
+              )}
+            </span>
           </button>
         ))}
       </div>
@@ -522,6 +535,11 @@ function Templates() {
           </div>
         )}
       </Modal>
+      <Modal open={creating} onClose={() => setCreating(false)} title="New email template" subtitle="A company template — every BDR sees it in the stakeholder email picker." width="max-w-5xl">
+        {creating && <TemplateEditor shared onBack={() => setCreating(false)} onSaved={() => setCreating(false)} />}
+      </Modal>
+      <Confirm open={!!del} onClose={() => setDel(null)} onConfirm={() => del && remove.mutate(del.id)} loading={remove.isPending} danger confirmLabel="Delete"
+        title={`Delete “${del?.name ?? ''}”?`} body="BDRs will no longer see it in the email picker. Mails already logged with it keep their history." />
     </div>
   );
 }

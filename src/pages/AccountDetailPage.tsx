@@ -309,7 +309,7 @@ function StakeholderRow({ s, onCall, highlight, accountId }: { s: StakeholderVie
       </div>
       <EngagementBadge status={s.engagement} />
       <div className="flex items-center gap-1">
-        {email && <EmailButton to={email.email} />}
+        {email && <EmailButton to={email.email} stakeholder={s} accountId={accountId} />}
         {s.linkedinUrl && <a href={s.linkedinUrl.startsWith('http') ? s.linkedinUrl : `https://${s.linkedinUrl}`} target="_blank" rel="noreferrer"><Button size="icon" variant="ghost"><Linkedin className="h-4 w-4" /></Button></a>}
         {phone && !s.doNotContact && !s.masked && (
           <a href={`tel:${phone.e164}`} onClick={onCall} title={phone.e164}>
