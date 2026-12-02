@@ -150,15 +150,20 @@ function UserModal({ user, onClose, managers }: { user: UserView | 'new' | null;
   }, [user]);
   const save = useAction(() => isNew
     ? api.post('/api/admin/users', { email: f.email.trim(), fullName: f.fullName.trim(), phone: f.phone || null, role: f.role, managerId: f.managerId || null })
-    : api.patch(`/api/admin/users/${(user as UserView).id}`, { fullName: f.fullName.trim(), phone: f.phone || null, role: f.role, managerId: f.managerId || null }), {
+    : api.patch(`/api/admin/users/${(user as UserView).id}`, { email: f.email.trim(), fullName: f.fullName.trim(), phone: f.phone || null, role: f.role, managerId: f.managerId || null }), {
     success: isNew ? 'Person added — they can now sign in with Google' : 'Saved', invalidate: [['users']], onSuccess: onClose,
   });
   return (
     <Modal open={!!user} onClose={onClose} title={isNew ? 'Add person' : 'Edit person'} subtitle={isNew ? 'They sign in with this Google account. The role decides what they see.' : undefined}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!f.fullName.trim() || (isNew && !f.email.trim())} loading={save.isPending} onClick={() => save.mutate(undefined)}>{isNew ? 'Add person' : 'Save'}</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!f.fullName.trim() || !f.email.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>{isNew ? 'Add person' : 'Save'}</Button></>}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Full name" required><Input autoFocus value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
-        <Field label="Work email" required hint="@prosperr.io Google account"><Input type="email" disabled={!isNew} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        <Field label="Work email" required
+          hint={!isNew && user && f.email.trim().toLowerCase() !== (user as UserView).email.toLowerCase()
+            ? 'Saving signs them out. Next time they sign in with this new Google account; the old one stops working.'
+            : 'The Google account they sign in with'}>
+          <Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        </Field>
         <Field label="Phone" hint="Used in email signatures"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <Field label="Reports to">
           <Select value={f.managerId} onChange={(e) => setF({ ...f, managerId: e.target.value })}><option value="">—</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.fullName}</option>)}</Select>
