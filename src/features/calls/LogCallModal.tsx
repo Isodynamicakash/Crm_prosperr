@@ -10,6 +10,7 @@ import type { LogCallResult, OutcomePlan, PhoneView } from '@/lib/types';
 import { Modal } from '@/components/ui/overlay';
 import { Badge, Button, Field, Input, Select, Textarea } from '@/components/ui/ui';
 import { useT } from '@/lib/i18n';
+import { useAuth } from '@/lib/auth';
 
 /** Outcomes grouped the way a BDR thinks about a call, so the right one is one click away. */
 const GROUPS: { title: string; codes: string[] }[] = [
@@ -34,6 +35,8 @@ export function LogCallModal({ open, onClose, target, onLogged, saveAndNext }: {
   onLogged?: (r: LogCallResult, next: boolean) => void; saveAndNext?: boolean;
 }) {
   const t = useT();
+  // AEs log calls simply: Picked (what they said) or Not picked. No BDR outcomes, no L1 booking, no tasks.
+  const isAe = useAuth().user?.role === 'AE';
   const outcomes = usePicklist('CALL_OUTCOME');
   const [code, setCode] = useState('');
   const [remark, setRemark] = useState('');
@@ -67,7 +70,7 @@ export function LogCallModal({ open, onClose, target, onLogged, saveAndNext }: {
     queryKey: ['call-preview', target?.stakeholderId, code, followUpDate, reason],
     queryFn: () => api.get<OutcomePlan>(`/api/stakeholders/${target!.stakeholderId}/calls/preview`,
       { outcome: code, followUpDate: followUpDate || undefined, reason: reason || undefined }),
-    enabled: open && !!target && !!code && (!NEEDS_DATE.has(code) || !!followUpDate),
+    enabled: open && !isAe && !!target && !!code && (!NEEDS_DATE.has(code) || !!followUpDate),
     retry: false,
   });
 
@@ -88,7 +91,9 @@ export function LogCallModal({ open, onClose, target, onLogged, saveAndNext }: {
     onSuccess: ({ r, next }) => { onLogged?.(r, next); if (!next) onClose(); },
   });
 
-  const missing = connected === null ? 'Connected or not connected?'
+  const missing = isAe
+    ? (connected === null ? 'Picked or not picked?' : connected && !remark.trim() ? 'Write what they said' : null)
+    : connected === null ? 'Connected or not connected?'
     : !code ? t('call.pickOutcome')
     : NEEDS_DATE.has(code) && !followUpDate ? t('call.pickDate')
     : NEEDS_REASON.has(code) && !reason.trim() ? t('call.addReason')
@@ -105,7 +110,7 @@ export function LogCallModal({ open, onClose, target, onLogged, saveAndNext }: {
         {missing && <span className="mr-auto text-xs text-ink-muted">{missing}</span>}
         <Button onClick={onClose}>{t('common.cancel')}</Button>
         {saveAndNext && <Button disabled={!!missing} loading={log.isPending && log.variables === true} onClick={() => log.mutate(true)}>{t('common.saveNext')} <ArrowRight className="h-3.5 w-3.5" /></Button>}
-        <Button variant="primary" disabled={!!missing} loading={log.isPending && log.variables === false} onClick={() => log.mutate(false)}>{path === 'INTERESTED' ? 'Save & book L1' : t('common.save')}</Button>
+        <Button variant="primary" disabled={!!missing} loading={log.isPending && log.variables === false} onClick={() => log.mutate(false)}>{!isAe && path === 'INTERESTED' ? 'Save & book L1' : t('common.save')}</Button>
       </>}>
       <div className="space-y-5">
         {target?.phones && target.phones.length > 1 && (
@@ -116,6 +121,22 @@ export function LogCallModal({ open, onClose, target, onLogged, saveAndNext }: {
           </Field>
         )}
 
+        {isAe ? (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <BigChoice active={connected === true} onClick={() => { setConnected(true); setCode('AE_PICKED'); }} icon={<PhoneCall className="h-4 w-4" />} title="Picked" sub="You spoke to them" />
+              <BigChoice active={connected === false} onClick={() => { setConnected(false); setCode('AE_NOT_PICKED'); }} icon={<PhoneOff className="h-4 w-4" />} title="Not picked" sub="No answer, switched off, busy" />
+            </div>
+            {connected === true && (
+              <Field label="What did they say?" required>
+                <Textarea autoFocus rows={4} value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Key points from the call" />
+              </Field>
+            )}
+            {connected === false && (
+              <Field label="Note (optional)"><Textarea rows={2} value={remark} onChange={(e) => setRemark(e.target.value)} /></Field>
+            )}
+          </>
+        ) : (<>
         <div>
           <p className="mb-1.5 text-2xs font-semibold uppercase tracking-wider text-ink-muted/80">How did the call go?</p>
           <div className="grid grid-cols-2 gap-2">
@@ -222,6 +243,7 @@ export function LogCallModal({ open, onClose, target, onLogged, saveAndNext }: {
             )}
           </div>
         )}
+        </>)}
       </div>
     </Modal>
   );
