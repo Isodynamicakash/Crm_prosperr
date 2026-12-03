@@ -13,7 +13,8 @@ export type MeetingOutcome = 'COMPLETED_QUALIFIED' | 'COMPLETED_FOLLOW_UP' | 'CO
 export type MeetingLevel = 'L1' | 'L2' | 'L3' | 'OTHER';
 export type SqlStatus = 'PENDING_QUALIFICATION' | 'QUALIFIED_SQL' | 'REJECTED_NOT_ICP' | 'PENDING_SENIOR_CONNECTION'
   | 'MEETING_BOOKED' | 'NO_SHOW' | 'DISQUALIFIED' | 'RETURNED_TO_BDR';
-export type BusinessRelevance = 'FBP' | 'PAYROLL' | 'BOTH';
+/** Which product(s): BOTH = FBP + Payroll, ALL = FBP + Payroll + Reimbursement */
+export type BusinessRelevance = 'FBP' | 'PAYROLL' | 'REIMBURSEMENT' | 'BOTH' | 'ALL';
 export type IntentRating = 'LOW' | 'MEDIUM' | 'HIGH';
 
 export interface UserView {

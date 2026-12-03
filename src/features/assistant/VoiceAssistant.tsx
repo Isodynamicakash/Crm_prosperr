@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Pause, Play, RefreshCw, Send, Sparkles, Square } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { useLanguage } from '@/lib/i18n';
 import { Select } from '@/components/ui/ui';
 import { toWav16k, useAiStatus } from '@/features/calls/VoiceNote';
 import { periodLabel, periodParams, type Preset } from '@/features/dashboard/pulse';
@@ -29,11 +28,9 @@ const audioUrl = (b64: string) => {
 export function VoiceAssistant({ mode = 'day', preset = 'month' }: { mode?: 'day' | 'coach'; preset?: Preset }) {
   const coach = mode === 'coach';
   const ai = useAiStatus();
-  const { lang: uiLang } = useLanguage();
   const initial = (() => {
     try { const saved = localStorage.getItem(KEY); if (saved) return saved; } catch { /* storage blocked */ }
-    const guess = `${uiLang}-IN`;
-    return VOICES.some(([c]) => c === guess) ? guess : 'en-IN';
+    return 'en-IN';
   })();
   const [lang, setLang] = useState<string>(initial);
   const [reply, setReply] = useState<Reply | null>(null);

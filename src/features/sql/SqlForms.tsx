@@ -17,7 +17,7 @@ import { useAuth } from '@/lib/auth';
 import { useT } from '@/lib/i18n';
 
 interface SqlFill { transcript: string; budget: string | null; authority: string | null; need: string | null; timeline: string | null;
-  businessRelevance: 'FBP' | 'PAYROLL' | 'BOTH' | null; budgetNote: string | null; authorityNote: string | null; needNote: string | null; timelineNote: string | null }
+  businessRelevance: 'FBP' | 'PAYROLL' | 'REIMBURSEMENT' | 'BOTH' | 'ALL' | null; budgetNote: string | null; authorityNote: string | null; needNote: string | null; timelineNote: string | null }
 
 const criterionLabel: Record<string, string> = {
   LOCATION: 'Location', LICENSES: 'Licenses (taxable bracket)', RIGHT_STAKEHOLDER: 'Right stakeholder', BANT: 'BANT',
@@ -39,6 +39,8 @@ const ACCOUNT_FIELDS = new Set(['city', 'cityId', 'licensePotential', 'employeeC
 /** licensePotential -> "License potential", l1Booking -> "L1 booking", BANT stays BANT. */
 const fieldLabel = (k: string) => (k.toLowerCase() === 'bant' ? 'BANT' : k === k.toUpperCase() ? k
   : (k.charAt(0).toUpperCase() + k.slice(1)).replace(/([a-z0-9])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`));
+
+const RELEVANCE_LABEL: Record<string, string> = { FBP: 'FBP', PAYROLL: 'Payroll', REIMBURSEMENT: 'Reimbursement', BOTH: 'FBP + Payroll', ALL: 'FBP + Payroll + Reimbursement' };
 
 export function SubmitSqlModal({ open, onClose, accountId, accountName, stakeholders, account }: {
   open: boolean; onClose: () => void; accountId: string; accountName: string; stakeholders: StakeholderView[]; account?: AccountView;
@@ -183,7 +185,9 @@ export function SubmitSqlModal({ open, onClose, accountId, accountName, stakehol
             </Field>
             <Field label={t('sql.relevance')} required>
               <Select value={f.businessRelevance} onChange={set('businessRelevance')}>
-                <option value="FBP">{t('sql.fbp')}</option><option value="PAYROLL">{t('sql.payroll')}</option><option value="BOTH">{t('sql.both')}</option>
+                <option value="FBP">Flexible benefits (FBP)</option><option value="PAYROLL">Payroll</option>
+                <option value="REIMBURSEMENT">Reimbursement</option>
+                <option value="BOTH">FBP + Payroll</option><option value="ALL">All three (FBP + Payroll + Reimbursement)</option>
               </Select>
             </Field>
           </section>
@@ -316,7 +320,7 @@ export function ValidateSqlModal({ open, onClose, submissionId, onApproved }: {
               ['Referred by', d.referredBy ?? '—'], ['Connection', humanize(d.connectionType)],
               ['City', `${d.city ?? '—'} ${d.locationPriority && d.locationPriority !== 'NONE' ? `· ${d.locationPriority}` : ''}`],
               ['License potential', d.licensePotential ?? '—'], ['Size', humanize(d.sizeBucket)],
-              ['Relevance', d.businessRelevance ?? '—'], ['Intent', d.intentRating ? `${humanize(d.intentRating)}${d.intentReason ? ` — ${d.intentReason}` : ''}` : '—'],
+              ['Relevance', d.businessRelevance ? (RELEVANCE_LABEL[d.businessRelevance] ?? d.businessRelevance) : '—'], ['Intent', d.intentRating ? `${humanize(d.intentRating)}${d.intentReason ? ` — ${d.intentReason}` : ''}` : '—'],
             ].map(([k, v]) => <div key={k as string}><dt className="text-2xs text-ink-muted">{k}</dt><dd className="font-medium">{v}</dd></div>)}
           </dl>
           {d.smallExceptionReason && <p className="rounded-lg bg-canvas p-2.5 text-xs"><b>Exception reason:</b> {d.smallExceptionReason}</p>}
