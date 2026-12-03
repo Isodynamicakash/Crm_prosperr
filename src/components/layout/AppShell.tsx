@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Building2, CalendarClock, CheckSquare, ChevronsLeft, ChevronsRight, ClipboardCheck, LogOut, Menu, Search, UserPlus, X } from 'lucide-react';
+import { Bell, Building2, CalendarClock, CheckSquare, ChevronsLeft, ChevronsRight, ClipboardCheck, LogOut, Menu, Repeat, Search, UserPlus, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { LogoMark } from '@/components/brand/Logo';
@@ -20,7 +20,15 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 const COLLAPSE_KEY = 'prosperr.sidebar';
 
 export function AppShell() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, switchRole } = useAuth();
+  const otherRoles = (user?.roles ?? []).filter((r) => r !== user?.role);
+  const [switching, setSwitching] = useState<string | null>(null);
+  const navigateHome = useNavigate();
+  const switchTo = async (r: NonNullable<typeof user>['role']) => {
+    setSwitching(r);
+    try { await switchRole(r); navigateHome('/'); toast.success(`Now working as ${r === 'AE' ? 'AE' : humanize(r)}`); }
+    catch (e) { toast.error((e as Error).message); } finally { setSwitching(null); }
+  };
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; } });
   const [cmdOpen, setCmdOpen] = useState(false);
   const navigate = useNavigate();
@@ -97,11 +105,22 @@ export function AppShell() {
           {!c && (
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-paper">{user?.fullName}</p>
-              <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-brand-mint">{humanize(user?.role)}</p>
+              <p className="text-2xs font-semibold uppercase tracking-[0.12em] text-brand-mint">{otherRoles.length ? 'Working as ' : ''}{user?.role === 'AE' ? 'AE' : humanize(user?.role)}</p>
             </div>
           )}
           <button onClick={signOut} title={t('nav.signOut')} className="flex h-9 w-9 items-center justify-center rounded-full text-paper/60 transition-colors hover:bg-white/10 hover:text-paper"><LogOut className="h-4 w-4" /></button>
         </div>
+        {/* BDR + AE people: switch role without signing out */}
+        {!c && otherRoles.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {otherRoles.map((r) => (
+              <button key={r} disabled={!!switching} onClick={() => switchTo(r)}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-[12px] font-semibold text-paper/85 transition-colors hover:border-brand-mint/60 hover:bg-white/5 hover:text-paper disabled:opacity-50">
+                <Repeat className="h-3.5 w-3.5" />{switching === r ? 'Switching…' : `Switch to ${r === 'AE' ? 'AE' : humanize(r)}`}
+              </button>
+            ))}
+          </div>
+        )}
         {!mobile && (
           <button onClick={() => setCollapsed((v) => !v)} title="Collapse sidebar ( [ )"
             className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg py-1 text-2xs text-paper/40 hover:bg-white/[0.06] hover:text-paper">

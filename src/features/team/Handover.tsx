@@ -18,21 +18,26 @@ type Strategy = 'BALANCED' | 'ROUND_ROBIN' | 'ONE';
  * Hand a person's accounts to the rest of the team (someone leaves, or changes role). The plan spreads accounts by load
  * (or round-robin, or all to one person); every row can be changed before applying.
  */
-export function HandoverModal({ user, onClose }: { user: { id: string; fullName: string } | null; onClose: () => void }) {
+export function HandoverModal({ user, onClose }: { user: { id: string; fullName: string; role?: string; roles?: string[] } | null; onClose: () => void }) {
   const qc = useQueryClient();
+  // a BDR + AE person owns two books: choose which one to hand over
+  const books = (user?.roles ?? []).filter((r) => r === 'AE' || r === 'BDR');
+  const [as, setAs] = useState<string>('');
+  useEffect(() => { setAs(books.length > 1 ? (user?.role === 'AE' || user?.role === 'BDR' ? user.role : books[0]) : ''); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const asParam = as ? { as } : {};
   const [strategy, setStrategy] = useState<Strategy>('BALANCED');
   const [one, setOne] = useState('');
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   useEffect(() => { setStrategy('BALANCED'); setOne(''); setEdits({}); }, [user?.id]);
   const plan = useQuery({
-    queryKey: ['handover', user?.id, strategy, one],
-    queryFn: () => api.get<Plan>(`/api/assignment/handover/${user!.id}`, { strategy, ...(strategy === 'ONE' && one ? { toUserId: one } : {}) }),
+    queryKey: ['handover', user?.id, as, strategy, one],
+    queryFn: () => api.get<Plan>(`/api/assignment/handover/${user!.id}`, { strategy, ...asParam, ...(strategy === 'ONE' && one ? { toUserId: one } : {}) }),
     enabled: !!user && (strategy !== 'ONE' || !!one), retry: false,
   });
   // the receivers list for "all to one person" comes from a balanced plan
-  const base = useQuery({ queryKey: ['handover', user?.id, 'BALANCED', ''], queryFn: () => api.get<Plan>(`/api/assignment/handover/${user!.id}`), enabled: !!user, retry: false });
-  useEffect(() => setEdits({}), [strategy, one]);
+  const base = useQuery({ queryKey: ['handover', user?.id, as, 'BALANCED', ''], queryFn: () => api.get<Plan>(`/api/assignment/handover/${user!.id}`, asParam), enabled: !!user, retry: false });
+  useEffect(() => { setEdits({}); }, [strategy, one, as]);
   const p = plan.data ?? (strategy === 'ONE' ? undefined : base.data);
   const people = base.data?.receivers ?? [];
   const moves = (p?.moves ?? []).map((m) => ({ ...m, toUserId: edits[m.accountId] ?? m.toUserId }));
@@ -46,7 +51,7 @@ export function HandoverModal({ user, onClose }: { user: { id: string; fullName:
     if (!user) return;
     setBusy(true);
     try {
-      const r = await api.post<{ moved: number; remaining: number }>(`/api/assignment/handover/${user.id}`, { moves: moves.map((m) => ({ accountId: m.accountId, toUserId: m.toUserId })) });
+      const r = await api.post<{ moved: number; remaining: number }>(`/api/assignment/handover/${user.id}`, { moves: moves.map((m) => ({ accountId: m.accountId, toUserId: m.toUserId })), as: as || null });
       toast.success(`${r.moved} account${r.moved === 1 ? '' : 's'} handed over${r.remaining ? ` · ${r.remaining} still with ${user.fullName}` : ''}`);
       ['accounts', 'users', 'report', 'capacity', 'handover', 'dashboard', 'sequences'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       onClose();
@@ -65,6 +70,12 @@ export function HandoverModal({ user, onClose }: { user: { id: string; fullName:
       {p && p.moves.length === 0 && <p className="py-6 text-center text-sm text-ink-muted">{user?.fullName} owns no accounts. Nothing to hand over.</p>}
       {base.data && base.data.moves.length > 0 && (
         <div className="space-y-4">
+          {books.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2 text-[13px]">
+              <span className="font-medium text-ink-soft">{user?.fullName} works as both. Hand over their</span>
+              <Segmented value={as} onChange={setAs} options={books.map((r) => ({ value: r, label: r === 'AE' ? 'AE accounts' : 'BDR accounts' }))} />
+            </div>
+          )}
           <div className="flex flex-wrap items-end gap-3">
             <Segmented value={strategy} onChange={setStrategy} options={[
               { value: 'BALANCED', label: <span className="flex items-center gap-1.5"><Scale className="h-3.5 w-3.5" />Balance by load</span> },

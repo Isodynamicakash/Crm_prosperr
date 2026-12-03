@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCircle2, Download, FileSpreadsheet, Sparkles, Upload } 
 import { api } from '@/lib/api';
 import { downloadCsv, LEADS_SAMPLE } from '@/lib/csv';
 import { cn } from '@/lib/cn';
-import { useAuth } from '@/lib/auth';
+import { hasRole, useAuth } from '@/lib/auth';
 import { useUsers } from '@/lib/queries';
 import { Modal } from '@/components/ui/overlay';
 import { Badge, Button, Checkbox, Field, Segmented, Select } from '@/components/ui/ui';
@@ -172,7 +172,7 @@ export function ImportWizard({ open, onClose }: { open: boolean; onClose: () => 
               <Field label="Owner BDR" hint={used.has('bdrEmail') ? 'Rows without an owner email go to this BDR' : 'Who will call these leads'} className="w-56">
                 <Select value={owner} onChange={(e) => setOwner(e.target.value)}>
                   <option value="">{used.has('bdrEmail') ? 'From the file' : 'Select…'}</option>
-                  {users.data?.filter((u) => u.role === 'BDR' && u.active).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
+                  {users.data?.filter((u) => hasRole(u, 'BDR') && u.active).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
                 </Select>
               </Field>
             )}
@@ -262,4 +262,3 @@ export function ImportWizard({ open, onClose }: { open: boolean; onClose: () => 
     </Modal>
   );
 }
-

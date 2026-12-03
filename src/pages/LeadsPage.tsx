@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, PieChart, Search, Target } from 'lucide-react';
 import { api } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { hasRole, useAuth } from '@/lib/auth';
 import { useUsers } from '@/lib/queries';
 import { fmtDate, relTime } from '@/lib/format';
 import { EngagementBadge, stageLabel } from '@/components/ui/status';
@@ -42,7 +42,7 @@ function useLeads() {
   const { user } = useAuth();
   const leader = user?.role === 'MANAGER' || user?.role === 'ADMIN';
   const users = useUsers(leader);
-  const bdrs = (users.data ?? []).filter((u) => u.role === 'BDR' && u.active);
+  const bdrs = (users.data ?? []).filter((u) => hasRole(u, 'BDR') && u.active);
   const [picked, setPicked] = useState<string>('');
   const [preset, setPreset] = useState<Preset>('month');
   const bdrId = leader ? picked || bdrs[0]?.id : undefined;

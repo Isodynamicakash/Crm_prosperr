@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Pencil, Plus, Shuffle, UserCheck, UserX, Users } from 'lucide-react';
 import { api } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { hasRole, useAuth } from '@/lib/auth';
 import { useAction } from '@/lib/hooks';
 import { useUsers } from '@/lib/queries';
 import { relTime } from '@/lib/format';
@@ -93,7 +93,7 @@ export default function TeamPage() {
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {people.map((u) => {
-            const load = u.role === 'AE' ? loads.find((l) => l.ae === u.fullName) : undefined;
+            const load = hasRole(u, 'AE') ? loads.find((l) => l.ae === u.fullName) : undefined;
             const isOnline = u.lastLoginAt && Date.now() - new Date(u.lastLoginAt).getTime() < 864e5;
             return (
             <div key={u.id} className={cn('group relative overflow-hidden rounded-[22px] border bg-white p-5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_20px_40px_-26px_rgba(5,63,26,.6)]',
@@ -115,13 +115,18 @@ export default function TeamPage() {
                 </div>
               )}
               <div className="mt-4 flex items-center justify-between border-t border-line/70 pt-3 text-[12px]">
-                <span className="rounded-full bg-brand-forest-50 px-2.5 py-1 font-semibold text-brand-forest">{ROLES.find((r) => r.value === u.role)?.label}</span>
+                <span className="flex flex-wrap items-center gap-1">
+                  <span className="rounded-full bg-brand-forest-50 px-2.5 py-1 font-semibold text-brand-forest">{ROLES.find((r) => r.value === u.role)?.label}</span>
+                  {(u.roles ?? []).filter((r) => r !== u.role).map((r) => (
+                    <span key={r} title="Also works as" className="rounded-full border border-brand-forest/25 px-2 py-0.5 text-[11px] font-semibold text-brand-forest">+ {ROLES.find((x) => x.value === r)?.label}</span>
+                  ))}
+                </span>
                 <span className={cn('font-medium', isOnline ? 'text-brand-forest' : 'text-ink-muted')}>Signed in {u.lastLoginAt ? relTime(u.lastLoginAt) : 'never'}</span>
               </div>
               {(admin || is('MANAGER')) && u.id !== me?.id && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {admin && <Button size="sm" icon={<Pencil className="h-3.5 w-3.5" />} onClick={() => setEditing(u)}>Edit</Button>}
-                  {(u.role === 'AE' || u.role === 'BDR') && <Button size="sm" variant="ghost" icon={<Shuffle className="h-3.5 w-3.5" />} onClick={() => setHandover(u)}>Hand over</Button>}
+                  {(hasRole(u, 'AE') || hasRole(u, 'BDR')) && <Button size="sm" variant="ghost" icon={<Shuffle className="h-3.5 w-3.5" />} onClick={() => setHandover(u)}>Hand over</Button>}
                   {admin && (u.active ? <Button size="sm" variant="ghost" icon={<UserX className="h-3.5 w-3.5" />} onClick={() => setDeactivate(u)}>Deactivate</Button>
                     : <Button size="sm" variant="ghost" icon={<UserCheck className="h-3.5 w-3.5" />} onClick={() => activate.mutate(u.id)}>Reactivate</Button>)}
                 </div>
@@ -132,7 +137,7 @@ export default function TeamPage() {
         </div>
         </>
       )}
-      <UserModal user={editing} onClose={() => setEditing(null)} managers={(data ?? []).filter((u) => u.role === 'MANAGER' && u.active)} />
+      <UserModal user={editing} onClose={() => setEditing(null)} managers={(data ?? []).filter((u) => hasRole(u, 'MANAGER') && u.active)} />
       <Confirm open={!!deactivate} onClose={() => setDeactivate(null)} danger confirmLabel="Deactivate" loading={doDeactivate.isPending}
         onConfirm={() => deactivate && doDeactivate.mutate(deactivate)} title={`Deactivate ${deactivate?.fullName}?`}
         body="They lose access immediately and their email sequences pause. Next you’ll get a plan to spread their accounts across the team. Their history stays." />
@@ -143,14 +148,16 @@ export default function TeamPage() {
 
 function UserModal({ user, onClose, managers }: { user: UserView | 'new' | null; onClose: () => void; managers: UserView[] }) {
   const isNew = user === 'new';
-  const [f, setF] = useState({ email: '', fullName: '', phone: '', role: 'BDR' as Role, managerId: '' });
+  const [f, setF] = useState({ email: '', fullName: '', phone: '', role: 'BDR' as Role, managerId: '', extraRoles: [] as Role[] });
   useEffect(() => {
-    if (user && user !== 'new') setF({ email: user.email, fullName: user.fullName, phone: user.phone ?? '', role: user.role, managerId: user.managerId ?? '' });
-    else if (user === 'new') setF({ email: '', fullName: '', phone: '', role: 'BDR', managerId: '' });
+    if (user && user !== 'new') setF({ email: user.email, fullName: user.fullName, phone: user.phone ?? '', role: user.role, managerId: user.managerId ?? '',
+      extraRoles: (user.roles ?? []).filter((r) => r !== user.role) });
+    else if (user === 'new') setF({ email: '', fullName: '', phone: '', role: 'BDR', managerId: '', extraRoles: [] });
   }, [user]);
+  const extraRoles = f.extraRoles.filter((r) => r !== f.role);
   const save = useAction(() => isNew
-    ? api.post('/api/admin/users', { email: f.email.trim(), fullName: f.fullName.trim(), phone: f.phone || null, role: f.role, managerId: f.managerId || null })
-    : api.patch(`/api/admin/users/${(user as UserView).id}`, { email: f.email.trim(), fullName: f.fullName.trim(), phone: f.phone || null, role: f.role, managerId: f.managerId || null }), {
+    ? api.post('/api/admin/users', { email: f.email.trim(), fullName: f.fullName.trim(), phone: f.phone || null, role: f.role, managerId: f.managerId || null, extraRoles })
+    : api.patch(`/api/admin/users/${(user as UserView).id}`, { email: f.email.trim(), fullName: f.fullName.trim(), phone: f.phone || null, role: f.role, managerId: f.managerId || null, extraRoles }), {
     success: isNew ? 'Person added — they can now sign in with Google' : 'Saved', invalidate: [['users']], onSuccess: onClose,
   });
   return (
@@ -169,7 +176,7 @@ function UserModal({ user, onClose, managers }: { user: UserView | 'new' | null;
           <Select value={f.managerId} onChange={(e) => setF({ ...f, managerId: e.target.value })}><option value="">—</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.fullName}</option>)}</Select>
         </Field>
         <div className="col-span-2">
-          <p className="mb-1.5 text-xs font-medium text-ink-soft">Role</p>
+          <p className="mb-1.5 text-xs font-medium text-ink-soft">Main role</p>
           <div className="grid grid-cols-2 gap-2">
             {ROLES.map((r) => (
               <button key={r.value} onClick={() => setF({ ...f, role: r.value })}
@@ -177,6 +184,22 @@ function UserModal({ user, onClose, managers }: { user: UserView | 'new' | null;
                 <p className="text-[13px] font-medium">{r.label}</p><p className="text-2xs text-ink-muted">{r.hint}</p>
               </button>
             ))}
+          </div>
+        </div>
+        <div className="col-span-2">
+          <p className="mb-1 text-xs font-medium text-ink-soft">Also works as <span className="font-normal text-ink-muted">(optional)</span></p>
+          <p className="mb-2 text-2xs text-ink-muted">Pick extra roles, e.g. a BDR who also works as an AE. At sign-in they choose which role to work as, and can switch any time.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {ROLES.filter((r) => r.value !== f.role).map((r) => {
+              const on = f.extraRoles.includes(r.value);
+              return (
+                <button key={r.value} type="button"
+                  onClick={() => setF({ ...f, extraRoles: on ? f.extraRoles.filter((x) => x !== r.value) : [...f.extraRoles, r.value] })}
+                  className={`rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-all ${on ? 'border-brand-forest bg-brand-forest text-white' : 'border-line bg-white text-ink-soft hover:border-brand-forest/40'}`}>
+                  {on ? '✓ ' : '+ '}{r.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

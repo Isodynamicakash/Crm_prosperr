@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CalendarClock, Flag, KanbanSquare, List } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
-import { isLeadership, useAuth } from '@/lib/auth';
+import { hasRole, isLeadership, useAuth } from '@/lib/auth';
 import { useUsers } from '@/lib/queries';
 import { cn } from '@/lib/cn';
 import { fmtDate, inr, relTime } from '@/lib/format';
@@ -79,7 +79,7 @@ export default function PipelinePage() {
         actions={<>
           {leader && (
             <Select value={aeId} onChange={(e) => setAeId(e.target.value)} className="w-40">
-              <option value="">All AEs</option>{users.data?.filter((u) => u.role === 'AE').map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
+              <option value="">All AEs</option>{users.data?.filter((u) => hasRole(u, 'AE')).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
             </Select>
           )}
           <Select value={temp} onChange={(e) => setTemp(e.target.value)} className="w-32">

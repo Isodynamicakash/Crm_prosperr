@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Building2, ChevronDown, ChevronRight, Mail, MailCheck, Search, Trash2, X } from 'lucide-react';
 import { api } from '@/lib/api';
-import { isLeadership, useAuth } from '@/lib/auth';
+import { hasRole, isLeadership, useAuth } from '@/lib/auth';
 import { useAction, useDebounced } from '@/lib/hooks';
 import { useUsers } from '@/lib/queries';
 import { cn } from '@/lib/cn';
@@ -88,7 +88,7 @@ export default function EmailLogsPage() {
           {leader && (
             <Select className="w-auto min-w-[150px]" value={owner} onChange={(e) => setOwner(e.target.value)}>
               <option value="">Everyone</option>
-              {(users.data ?? []).filter((u) => u.role === 'BDR' || u.role === 'AE').map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
+              {(users.data ?? []).filter((u) => hasRole(u, 'BDR') || hasRole(u, 'AE')).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
             </Select>
           )}
           <Input type="date" className="w-auto" value={from} onChange={(e) => setFrom(e.target.value)} title="From" />

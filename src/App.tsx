@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth';
 import type { Role } from '@/lib/types';
 import { AppShell } from '@/components/layout/AppShell';
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
+const ChooseRolePage = lazy(() => import('@/pages/ChooseRolePage'));
 const LandingPage = lazy(() => import('@/pages/LandingPage'));
 const HomePage = lazy(() => import('@/pages/HomePage'));
 const MyDayPage = lazy(() => import('@/pages/MyDayPage'));
@@ -28,7 +29,7 @@ function Guard({ roles, children }: { roles: Role[]; children: JSX.Element }) {
 }
 
 export default function App() {
-  const { user, loading } = useAuth();
+  const { user, loading, needsRole } = useAuth();
   const { pathname } = useLocation();
   const spin = <div className="flex h-full items-center justify-center text-ink-muted"><Loader2 className="h-5 w-5 animate-spin" /></div>;
   // the prospect's form after scanning an event QR: public, same page whether or not someone is signed in on this device
@@ -50,6 +51,8 @@ export default function App() {
       </Suspense>
     );
   }
+  // BDR + AE (or any several roles): choose which role to work as before entering
+  if (needsRole) return <Suspense fallback={spinner}><ChooseRolePage /></Suspense>;
   return (
     <Suspense fallback={<div className="flex h-full items-center justify-center text-ink-muted"><Loader2 className="h-5 w-5 animate-spin" /></div>}>
     <Routes>

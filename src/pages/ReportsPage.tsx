@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { BarChart3, Download, Hourglass, Layers, Network, PauseCircle, ShieldCheck, Target, Timer } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { hasRole } from '@/lib/auth';
 import { useAction } from '@/lib/hooks';
 import { useUsers } from '@/lib/queries';
 import { cn } from '@/lib/cn';
@@ -156,7 +157,7 @@ const BDR_METRICS = ['CALLS', 'L1_BOOKED'];
 
 function Targets() {
   const users = useUsers();
-  const people = users.data?.filter((u) => u.active && (u.role === 'BDR' || u.role === 'AE')) ?? [];
+  const people = users.data?.filter((u) => u.active && (hasRole(u, 'BDR') || hasRole(u, 'AE'))) ?? [];
   const [userId, setUserId] = useState('');
   const [metric, setMetric] = useState('L1_BOOKED');
   const [value, setValue] = useState('');

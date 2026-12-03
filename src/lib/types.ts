@@ -18,6 +18,8 @@ export type IntentRating = 'LOW' | 'MEDIUM' | 'HIGH';
 
 export interface UserView {
   id: string; email: string; fullName: string; phone?: string; role: Role; managerId?: string; active: boolean; lastLoginAt?: string;
+  /** every role the person holds, main role first (e.g. ['BDR','AE']); in a session `role` is the one they work as */
+  roles?: Role[];
 }
 export interface Token { accessToken: string; expiresAt: string; user: UserView }
 
