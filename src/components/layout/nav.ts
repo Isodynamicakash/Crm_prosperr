@@ -1,4 +1,4 @@
-import { BarChart3, Building2, CalendarCheck2, CalendarClock, CheckSquare, ClipboardCheck, Home, KanbanSquare, MailCheck, PieChart, Target, Settings, UserCheck, Users, type LucideIcon } from 'lucide-react';
+import { BarChart3, Building2, CalendarCheck2, CalendarClock, CheckSquare, ClipboardCheck, Gauge, Home, KanbanSquare, MailCheck, PieChart, Target, Settings, UserCheck, Users, type LucideIcon } from 'lucide-react';
 import type { Role } from '@/lib/types';
 
 export interface NavItem { to: string; label: string; icon: LucideIcon; roles: Role[]; group: 'main' | 'workspace'; shortcut?: string }
@@ -17,6 +17,7 @@ export const NAV: NavItem[] = [
   { to: '/sql', label: 'SQLs', icon: ClipboardCheck, roles: ['BDR', 'MANAGER'], group: 'main', shortcut: 's' },
   { to: '/tasks', label: 'Tasks', icon: CheckSquare, roles: ['BDR', 'AE', 'MANAGER', 'ADMIN'], group: 'main', shortcut: 't' },
   { to: '/email-logs', label: 'Email logs', icon: MailCheck, roles: ['BDR', 'AE', 'MANAGER', 'ADMIN'], group: 'main', shortcut: 'e' },
+  { to: '/metrics', label: 'Metrics', icon: Gauge, roles: ['MANAGER', 'ADMIN'], group: 'workspace' },
   { to: '/reports', label: 'Reports', icon: BarChart3, roles: ['MANAGER', 'ADMIN'], group: 'workspace', shortcut: 'r' },
   { to: '/team', label: 'Team', icon: Users, roles: ['MANAGER', 'ADMIN'], group: 'workspace' },
   { to: '/settings', label: 'Settings', icon: Settings, roles: ['MANAGER', 'ADMIN'], group: 'workspace' },
