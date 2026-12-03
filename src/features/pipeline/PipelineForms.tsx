@@ -5,7 +5,6 @@ import { usePicklist } from '@/lib/queries';
 import { addDaysISO, isPastLocal, localToInstant, nowLocalInput } from '@/lib/format';
 import type { LifecycleStage, MeetingLevel, MeetingOutcome, StakeholderView } from '@/lib/types';
 import { useT } from '@/lib/i18n';
-import { AiAssist } from '@/features/calls/VoiceNote';
 import { BusyStrip } from '@/features/integrations/Google';
 import { useAuth } from '@/lib/auth';
 import { Modal } from '@/components/ui/overlay';
@@ -20,8 +19,6 @@ const OUTCOMES: { value: MeetingOutcome; hint: boolean }[] = [
   { value: 'DISQUALIFIED', hint: false },
 ];
 
-interface MeetingFill { transcript: string; outcome: MeetingOutcome | null; notes: string | null; nextStep: string | null; nextStepDue: string | null }
-
 /** The meeting that should come next for a deal at this stage (L1 done -> L2, L2 -> L3). */
 export function nextMeetingLevel(stage?: LifecycleStage): MeetingLevel {
   return stage === 'L1' || stage === 'MULTITHREADING' ? 'L2' : stage === 'L2' || stage === 'L3' ? 'L3' : stage === 'SQL' || stage === 'PROSPECT' ? 'L1' : 'OTHER';
@@ -35,21 +32,12 @@ export function RecordOutcomeModal({ open, onClose, meeting, stakeholders = [] }
 }) {
   const t = useT();
   const [outcome, setOutcome] = useState<MeetingOutcome>('COMPLETED_QUALIFIED');
-  const [aiFilled, setAiFilled] = useState(false);
   const [notes, setNotes] = useState('');
   const [nextStep, setNextStep] = useState('');
   const [nextStepDue, setNextStepDue] = useState(addDaysISO(3));
   const [attended, setAttended] = useState<string[]>([]);
   const [newStart, setNewStart] = useState('');
-  useEffect(() => { if (open) { setOutcome('COMPLETED_QUALIFIED'); setNotes(''); setNextStep(''); setNextStepDue(addDaysISO(3)); setAttended([]); setNewStart(''); setAiFilled(false); } }, [open]);
-
-  const applyAi = (f: MeetingFill) => {
-    if (f.outcome) setOutcome(f.outcome);
-    if (f.notes) setNotes(f.notes);
-    if (f.nextStep) setNextStep(f.nextStep);
-    if (f.nextStepDue) setNextStepDue(f.nextStepDue);
-    setAiFilled(true);
-  };
+  useEffect(() => { if (open) { setOutcome('COMPLETED_QUALIFIED'); setNotes(''); setNextStep(''); setNextStepDue(addDaysISO(3)); setAttended([]); setNewStart(''); } }, [open]);
 
   const save = useAction(async () => {
     if (outcome === 'RESCHEDULED') {
@@ -68,14 +56,12 @@ export function RecordOutcomeModal({ open, onClose, meeting, stakeholders = [] }
     <Modal open={open} onClose={onClose} title={t('meeting.record', { level: meeting?.level ?? '' })} subtitle={meeting?.accountName}
       footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={blocked} loading={save.isPending} onClick={() => save.mutate(undefined)}>{t('meeting.saveOutcome')}</Button></>}>
       <div className="space-y-4">
-        <AiAssist<MeetingFill> endpoint="/api/ai/fill/MEETING" onResult={applyAi} title={t('ai.meetingTitle')} example={t('ai.meetingExample')} />
-        {aiFilled && <p className="-mt-2 text-xs text-ink-muted">{t('ai.filledCheck')}</p>}
         <div className="grid grid-cols-2 gap-2">
           {OUTCOMES.map((o) => (
             <button key={o.value} onClick={() => setOutcome(o.value)}
               className={`rounded-2xl border px-3.5 py-2.5 text-left transition-all ${outcome === o.value ? 'border-brand-forest bg-brand-forest-50 ring-2 ring-brand-forest/15' : 'border-line hover:border-ink-muted/30'}`}>
               <p className="text-[13px] font-medium">{t(`meeting.${o.value}`)}</p>
-              {o.hint && <p className="text-2xs text-ink-muted">{t(`meeting.${o.value}.hint`)}</p>}
+              {o.hint && <p className="text-2xs text-ink-muted">{o.value === 'NO_SHOW' ? (meeting?.level === 'L1' ? 'BDR gets a reschedule task' : 'You get a reschedule task') : t(`meeting.${o.value}.hint`)}</p>}
             </button>
           ))}
         </div>
@@ -88,6 +74,7 @@ export function RecordOutcomeModal({ open, onClose, meeting, stakeholders = [] }
               <Field label={t('meeting.nextStep')} required={outcome === 'COMPLETED_FOLLOW_UP'}><Input value={nextStep} onChange={(e) => setNextStep(e.target.value)} placeholder={t('meeting.nextStepPlaceholder')} /></Field>
               <Field label={t('common.due')}><Input type="date" value={nextStepDue} onChange={(e) => setNextStepDue(e.target.value)} /></Field>
             </div>
+            {nextStep.trim() && <p className="-mt-2 text-xs text-ink-muted">This is added to your Tasks, due on the date above.</p>}
             {completed && stakeholders.length > 0 && (
               <div>
                 <p className="mb-1.5 text-xs font-medium text-ink-soft">{t('meeting.whoAttended')}</p>
