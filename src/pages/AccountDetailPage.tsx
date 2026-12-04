@@ -58,7 +58,7 @@ export default function AccountDetailPage() {
   const stakeholders = useMemo(() => DEPT_ORDER.flatMap((d) => data?.stakeholdersByDepartment[d] ?? []), [data]);
 
   if (isLoading) return <div className="space-y-4"><Skeleton className="h-16 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
-  if (error || !data) return <Empty icon={<ShieldAlert className="h-5 w-5" />} title="Can’t open this account" body={(error as Error)?.message} action={<Link to="/accounts"><Button>Back to accounts</Button></Link>} />;
+  if (error || !data) return <Empty icon={<ShieldAlert className="h-5 w-5" />} title="Can’t open this page" body={(error as Error)?.message} action={<Link to="/accounts"><Button>Go back</Button></Link>} />;
 
   const a = data.account;
   const lastSql = (sqls.data ?? []).filter((x) => x.accountId === a.id)[0];
@@ -80,7 +80,7 @@ export default function AccountDetailPage() {
 
   return (
     <div>
-      <Link to="/accounts" className="mb-3 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-white hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />Accounts</Link>
+      <Link to="/accounts" className="mb-3 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-white hover:text-ink"><ArrowLeft className="h-3.5 w-3.5" />{user?.role === 'BDR' ? 'Leads' : 'Accounts'}</Link>
 
       {/* Header: dark hero with the stage journey */}
       <section className="on-dark relative isolate mb-5 overflow-hidden rounded-[28px] bg-[#141614] px-5 py-5 text-paper sm:px-7 sm:py-6">
@@ -271,7 +271,7 @@ export default function AccountDetailPage() {
 
       <LogCallModal open={!!call} target={call} onClose={() => setCall(null)}
         onLogged={(r) => { if (r.openL1Booking && !inPipeline) setDialog('sql'); }} />
-      <AddStakeholderModal open={dialog === 'stakeholder'} onClose={() => setDialog(null)} accountId={a.id} stakeholders={stakeholders} />
+      <AddStakeholderModal open={dialog === 'stakeholder'} onClose={() => setDialog(null)} accountId={a.id} accountName={a.name} stakeholders={stakeholders} />
       <SubmitSqlModal open={dialog === 'sql'} onClose={() => setDialog(null)} accountId={a.id} accountName={a.name} stakeholders={stakeholders} account={a} />
       <EditAccountModal open={dialog === 'edit'} onClose={() => setDialog(null)} account={a} />
       <AssignModal open={dialog === 'assign'} onClose={() => setDialog(null)} accountId={a.id} accountName={a.name} currentAeId={a.aeOwnerId} />

@@ -7,7 +7,9 @@ export interface NavItem { to: string; label: string; icon: LucideIcon; roles: R
 export const NAV: NavItem[] = [
   { to: '/', label: 'Home', icon: Home, roles: ['BDR', 'AE', 'MANAGER', 'ADMIN'], group: 'main', shortcut: 'h' },
   { to: '/my-day', label: 'My Day', icon: CalendarCheck2, roles: ['BDR'], group: 'main', shortcut: 'd' },
-  { to: '/accounts', label: 'Accounts', icon: Building2, roles: ['BDR', 'AE', 'MANAGER', 'ADMIN'], group: 'main', shortcut: 'a' },
+  // A BDR's accounts are their leads, so the same page is called Leads for them.
+  { to: '/accounts', label: 'Leads', icon: Building2, roles: ['BDR'], group: 'main', shortcut: 'a' },
+  { to: '/accounts', label: 'Accounts', icon: Building2, roles: ['AE', 'MANAGER', 'ADMIN'], group: 'main', shortcut: 'a' },
   { to: '/leads', label: 'My leads', icon: Target, roles: ['BDR'], group: 'main', shortcut: 'b' },
   { to: '/leads', label: 'BDR leads', icon: Target, roles: ['MANAGER', 'ADMIN'], group: 'workspace' },
   { to: '/analytics', label: 'BDR analytics', icon: PieChart, roles: ['MANAGER', 'ADMIN'], group: 'workspace' },

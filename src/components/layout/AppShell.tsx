@@ -34,7 +34,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const t = useT();
-  const items = navFor(user?.role).map((n) => ({ ...n, label: t(`nav.${n.to}`, undefined, n.label) }));
+  const items = navFor(user?.role);
 
   useEffect(() => { try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch { /* ignore */ } }, [collapsed]);
 
@@ -196,9 +196,9 @@ function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void
   const crumbs = pathname.split('/').filter(Boolean);
   const t = useT();
   const found = navFor(user?.role).find((n) => (n.to === '/' ? pathname === '/' : pathname.startsWith(n.to)));
-  const item = found && { ...found, label: t(`nav.${found.to}`, undefined, found.label) };
+  const item = found;
   const Icon = item?.icon;
-  const title = crumbs[0] === 'accounts' && crumbs[1] ? 'Account' : item?.label ?? 'Home';
+  const title = crumbs[0] === 'accounts' && crumbs[1] ? (user?.role === 'BDR' ? 'Lead' : 'Account') : item?.label ?? 'Home';
   return (
     <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line/70 bg-canvas/85 px-3 backdrop-blur-xl sm:h-16 sm:px-6">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -211,7 +211,7 @@ function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void
         <button onClick={onSearch} aria-label={t('nav.search')} className="flex h-9 w-9 items-center justify-center rounded-full border border-brand-forest/15 bg-brand-forest-50/70 text-brand-forest md:hidden"><Search className="h-4 w-4" /></button>
         <button onClick={onSearch} className="group hidden h-9 w-72 items-center gap-2.5 whitespace-nowrap rounded-full border border-brand-forest/15 bg-brand-forest-50/70 pl-3.5 pr-1.5 text-[13px] font-medium text-brand-forest transition-all hover:border-brand-forest/35 hover:bg-white hover:shadow-[0_8px_20px_-14px_rgba(5,63,26,.7)] md:flex">
           <Search className="h-4 w-4 shrink-0 text-brand-forest/70 group-hover:text-brand-forest" />
-          <span className="min-w-0 flex-1 truncate text-left text-brand-forest/75 group-hover:text-brand-forest">{t('nav.searchLong')}</span>
+          <span className="min-w-0 flex-1 truncate text-left text-brand-forest/75 group-hover:text-brand-forest">{user?.role === 'BDR' ? 'Search leads, people…' : t('nav.searchLong')}</span>
           <kbd className="shrink-0 rounded-full bg-brand-forest px-2 py-0.5 font-sans text-[10.5px] font-semibold tracking-wide text-white">{IS_MAC ? '⌘ K' : 'Ctrl K'}</kbd>
         </button>
         <span className="hidden items-center gap-1.5 rounded-full bg-brand-forest-50 px-2.5 py-1 text-[11px] font-semibold text-brand-forest lg:inline-flex" title="Data refreshes automatically">

@@ -68,6 +68,8 @@ export default function AccountsPage({ myLeads = false }: { myLeads?: boolean })
     queryKey: ['accounts', query], queryFn: () => api.get<Page<AccountRow>>('/api/accounts', query), placeholderData: (p) => p,
   });
   const leadScope = myLeads && user?.role === 'AE' ? { aeId: user.id } : {};
+  const bdr = !myLeads && is('BDR');
+  const words = bdr ? 'leads' : 'accounts';
   const activeAccountsQuery = useQuery({
     queryKey: ['accounts-count', 'active', leadScope.aeId],
     queryFn: () => api.get<Page<AccountRow>>('/api/accounts', { ...leadScope, status: 'ACTIVE', stage: OPEN_ACTIVE_STAGES, size: 1 }),
@@ -93,14 +95,14 @@ export default function AccountsPage({ myLeads = false }: { myLeads?: boolean })
 
   return (
     <div>
-      <PageHeader title={myLeads ? 'My Leads' : 'Accounts'} icon={myLeads ? <UserCheck className="h-5 w-5" /> : <Building2 />} eyebrow={myLeads ? 'Assigned deals' : 'Book of business'}
+      <PageHeader title={myLeads ? 'My Leads' : bdr ? 'Leads' : 'Accounts'} icon={myLeads ? <UserCheck className="h-5 w-5" /> : <Building2 />} eyebrow={myLeads ? 'Assigned deals' : 'Book of business'}
         stats={[
-          { label: 'Active accounts', value: activeAccountsQuery.data?.total.toLocaleString('en-IN') ?? '—', hint: myLeads ? 'Open assigned accounts' : 'Open accounts across stages', onClick: () => setF({ ...DEFAULTS, status: 'ACTIVE', stage: OPEN_ACTIVE_STAGES }) },
-          { label: 'Inactive accounts', value: inactiveCount.data?.total.toLocaleString('en-IN') ?? '—', hint: 'Paused or inactive', onClick: () => setF({ ...DEFAULTS, status: 'INACTIVE' }) },
+          { label: `Active ${words}`, value: activeAccountsQuery.data?.total.toLocaleString('en-IN') ?? '—', hint: myLeads ? 'Open assigned accounts' : `Open ${words} across stages`, onClick: () => setF({ ...DEFAULTS, status: 'ACTIVE', stage: OPEN_ACTIVE_STAGES }) },
+          { label: `Inactive ${words}`, value: inactiveCount.data?.total.toLocaleString('en-IN') ?? '—', hint: 'Paused or inactive', onClick: () => setF({ ...DEFAULTS, status: 'INACTIVE' }) },
           { label: 'Won', value: wonCount.data?.total.toLocaleString('en-IN') ?? '—', hint: 'Closed and handed over', onClick: () => setF({ ...DEFAULTS, status: 'ACTIVE', stage: ['WON', 'IMPLEMENTATION'] }) },
           { label: 'Lost', value: lostCount.data?.total.toLocaleString('en-IN') ?? '—', hint: 'Closed as lost', onClick: () => setF({ ...DEFAULTS, status: 'ACTIVE', stage: ['LOST'] }) },
         ]}
-        subtitle={myLeads ? 'Only accounts assigned to you as the Account Executive.' : is('BDR') ? (scope === 'mine' ? 'Accounts you own: your prospects and the deals you sourced.' : scope === 'worked' ? 'Every company you have already called, emailed or noted, newest first.' : 'Your prospects plus every account in the team pipeline (view only).') : is('AE') ? 'Every visible account across the team pipeline.' : 'Every account across the team.'}
+        subtitle={myLeads ? 'Only accounts assigned to you as the Account Executive.' : is('BDR') ? (scope === 'mine' ? 'Leads you own: your prospects and the deals you sourced.' : scope === 'worked' ? 'Every company you have already called, emailed or noted, newest first.' : 'Your leads plus every company in the team pipeline (view only).') : is('AE') ? 'Every visible account across the team pipeline.' : 'Every account across the team.'}
         actions={<>
           <Button icon={<Download className="h-3.5 w-3.5" />} onClick={() => api.download('/api/accounts', { ...query, format: 'csv', page: undefined, size: undefined }, 'accounts.csv').catch((e) => toast.error(e.message))}>Export</Button>
           {(is('BDR') || is('MANAGER', 'ADMIN')) && <Button icon={<Upload className="h-3.5 w-3.5" />} onClick={() => setImporting(true)}>Import</Button>}
@@ -124,7 +126,7 @@ export default function AccountsPage({ myLeads = false }: { myLeads?: boolean })
         <div className="flex flex-wrap items-center gap-2 border-b border-line/70 p-4">
           <div className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-ink-muted" />
-            <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder="Search accounts…" className="rounded-full pl-10" />
+            <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={`Search ${words}…`} className="rounded-full pl-10" />
           </div>
           {is('BDR') && <Segmented value={scope} onChange={setScope} options={[{ value: 'mine', label: 'Mine' }, { value: 'worked', label: 'Worked by me' }, { value: 'all', label: 'Everyone' }]} />}
           <Segmented value={f.status} onChange={(v) => set('status', v)} options={[{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }, { value: 'ALL', label: 'All' }]} />
@@ -159,7 +161,7 @@ export default function AccountsPage({ myLeads = false }: { myLeads?: boolean })
         </div>
 
         {isLoading ? <SkeletonRows rows={8} /> : !data?.items.length ? (
-          <Empty icon={<Building2 className="h-5 w-5" />} title="No accounts match" body="Try clearing a filter, or add a new account."
+          <Empty icon={<Building2 className="h-5 w-5" />} title={`No ${words} match`} body={`Try clearing a filter, or add a new ${bdr ? 'lead' : 'account'}.`}
             action={is('BDR') ? <Button variant="primary" onClick={() => setAdding(true)} icon={<Plus className="h-3.5 w-3.5" />}>New lead</Button> : undefined} />
         ) : (
           <>
@@ -194,7 +196,7 @@ export default function AccountsPage({ myLeads = false }: { myLeads?: boolean })
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="border-b border-line text-left text-2xs uppercase tracking-wide text-ink-muted">
-                  <th className="px-4 py-2.5 font-medium">Account</th><th className="px-3 font-medium">Stage</th><th className="px-3 font-medium">Owner</th>
+                  <th className="px-4 py-2.5 font-medium">{bdr ? 'Lead' : 'Account'}</th><th className="px-3 font-medium">Stage</th><th className="px-3 font-medium">Owner</th>
                   {showTemp && <th className="px-3 font-medium" title="Deal temperature set by the AE: how likely the deal is to close">Temp.</th>}<th className="px-3 text-right font-medium">MRR</th><th className="px-3 font-medium">Next step</th>
                   <th className="px-4 text-right font-medium">Last activity</th>
                 </tr>
@@ -242,7 +244,7 @@ export default function AccountsPage({ myLeads = false }: { myLeads?: boolean })
         )}
         {total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-xs text-ink-muted">
-            <span>{total.toLocaleString('en-IN')} accounts{user?.role === 'BDR' ? ' you can see' : ''}{canPickOwner && pickedOwner ? ` · managed by ${pickedOwner.name} (${pickedOwner.ownsAs === 'AE' ? 'AE' : 'BDR'})` : ''}</span>
+            <span>{total.toLocaleString('en-IN')} {words}{user?.role === 'BDR' ? ' you can see' : ''}{canPickOwner && pickedOwner ? ` · managed by ${pickedOwner.name} (${pickedOwner.ownsAs === 'AE' ? 'AE' : 'BDR'})` : ''}</span>
             <div className="flex items-center gap-2">
               <Button size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
               <span>Page {page + 1} of {pages}</span>

@@ -15,13 +15,7 @@ import {
   cleanProfileUrl, companySlug, host, inRange, profileSlug, rangeLabel, sameCompany, sameTitle, sameWebsite, suggestedCount,
   type CompanyData, type LinkedInData, type ProfileData,
 } from '@/lib/linkedin';
-import { AiAssist } from '@/features/calls/VoiceNote';
-import { StakeholderCsv } from './StakeholderCsv';
-import { CardScanButton } from './CardScan';
 import { useT } from '@/lib/i18n';
-
-interface StakeholderFill { transcript: string; fullName: string | null; designation: string | null; department: Department | null;
-  emails: string[]; phones: string[]; linkedinUrl: string | null }
 
 interface Resolution { account: AccountView; created: boolean; alreadyTaken: { name: string; designation?: string; bdrName: string }[] }
 
@@ -111,40 +105,110 @@ function useWord() {
   return { word: lead ? 'lead' : 'account', Word: lead ? 'Lead' : 'Account' };
 }
 
-type AddMode = 'lead' | 'stakeholder';
+type AddTab = 'lead' | 'stakeholders';
+
+/** One stakeholder being added from their LinkedIn experience page. */
+interface Draft { key: number; liUrl: string; li: ProfileData | null; fullName: string; designation: string; department: Department | ''; emails: string[]; phones: string[] }
+let draftKey = 0;
+const newDraft = (): Draft => ({ key: ++draftKey, liUrl: '', li: null, fullName: '', designation: '', department: '', emails: [''], phones: [''] });
+/** A draft the BDR started (pasted a link) — it must be read from LinkedIn and have a name before saving. */
+const started = (d: Draft) => !!d.liUrl.trim();
+const draftReady = (d: Draft) => !!d.li && !!d.fullName.trim();
+const draftBody = (d: Draft, extra: Record<string, unknown> = {}) => ({
+  fullName: d.fullName.trim(), designation: d.designation.trim() || null, department: d.department || null,
+  emails: d.emails.map((e) => e.trim()).filter(Boolean), phones: d.phones.map((p) => p.trim()).filter(Boolean),
+  linkedinUrl: cleanProfileUrl(d.liUrl), referredById: null, primarySpoc: false, decisionMaker: false, ...extra,
+});
+/** Adds one stakeholder and keeps what LinkedIn said about them. */
+async function createStakeholder(accountId: string, d: Draft, extra?: Record<string, unknown>) {
+  const s = await api.post<StakeholderView>(`/api/accounts/${accountId}/stakeholders`, draftBody(d, extra));
+  await saveLinkedIn({ stakeholderId: s.id }, d.liUrl, d.li);
+  return s;
+}
+
+function useDesignations(enabled = true) {
+  return useQuery({ queryKey: ['designations'], queryFn: () => api.get<DesignationOption[]>('/api/config/designations'), enabled, staleTime: 300_000 });
+}
 
 /**
- * New lead (account) or new stakeholder, starting from LinkedIn: paste the link, upload the saved page, and the details
- * fill in from it. The BDR can still change any field; the difference from LinkedIn is shown to everyone afterwards.
- * If the company already exists (same domain), the BDR joins it and sees who is already being worked.
+ * The stakeholder form, LinkedIn first: paste their link, upload their saved experience page, then name and
+ * designation fill in. The BDR can change them; what LinkedIn said is shown under each field.
  */
-export function AddAccountModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { word, Word } = useWord();
-  const [mode, setMode] = useState<AddMode>('lead');
-  useEffect(() => { if (open) setMode('lead'); }, [open]);
+function StakeholderDraft({ d, onChange, onRemove, companyName, designations, index }: {
+  d: Draft; onChange: (d: Draft) => void; onRemove?: () => void; companyName?: string; designations?: DesignationOption[]; index?: number;
+}) {
+  const t = useT();
+  const set = (patch: Partial<Draft>) => onChange({ ...d, ...patch });
+  const onLi = (data: LinkedInData | null) => {
+    const p = data?.kind === 'PROFILE' ? data : null;
+    if (!p) { set({ li: null }); return; }
+    set({ li: p, fullName: p.fullName ?? d.fullName, designation: closestDesignation(p.title, designations) ?? p.title ?? d.designation, department: '' });
+  };
+  const matched = designations?.find((x) => x.designation === d.designation);
+  const companyOff = !!(d.li?.company && companyName?.trim() && !sameCompany(companyName, d.li.company));
   return (
-    <Modal open={open} onClose={onClose} width="max-w-xl"
-      title={mode === 'lead' ? `New ${word}` : 'New stakeholder'}
-      subtitle={mode === 'lead' ? 'Start with the company’s LinkedIn page. The details fill in from it.' : 'Start with the person’s LinkedIn page. The details fill in from it.'}>
-      <div className="mb-4">
-        <Segmented value={mode} onChange={setMode} options={[{ value: 'lead', label: Word }, { value: 'stakeholder', label: 'Stakeholder' }]} />
-      </div>
-      {mode === 'lead' ? <NewLeadForm onClose={onClose} /> : <NewStakeholderForm onClose={onClose} />}
-    </Modal>
+    <div className="space-y-3 rounded-2xl border border-line bg-white p-3.5">
+      {(index != null || onRemove) && (
+        <div className="flex items-center justify-between">
+          <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{index != null ? `Stakeholder ${index + 1}` : 'Stakeholder'}</p>
+          {onRemove && <Button size="icon" variant="ghost" onClick={onRemove} aria-label="Remove stakeholder"><X className="h-3.5 w-3.5" /></Button>}
+        </div>
+      )}
+      <LinkedInPicker kind="PROFILE" url={d.liUrl} onUrl={(u) => set({ liUrl: u })} data={d.li} onData={onLi} required />
+      {companyOff && <FromLinkedIn value={`works at ${d.li!.company}, not ${companyName}`} differs />}
+      {d.li && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t('stakeholder.fullName')} required>
+            <Input value={d.fullName} onChange={(e) => set({ fullName: e.target.value })} />
+            <FromLinkedIn value={d.li.fullName} differs={!!d.li.fullName && d.li.fullName.toLowerCase() !== d.fullName.trim().toLowerCase()} />
+          </Field>
+          <Field label={t('stakeholder.designation')} hint={matched ? `L${matched.level} · ${matched.department.charAt(0) + matched.department.slice(1).toLowerCase()}` : undefined}>
+            <Select value={d.designation} onChange={(e) => set({ designation: e.target.value, department: '' })}>
+              <option value="">Select designation…</option>
+              {d.designation && !matched && <option value={d.designation}>{d.designation} · not in the list yet</option>}
+              {designations?.map((x) => <option key={x.id} value={x.designation}>{x.designation} · L{x.level} · {x.department}</option>)}
+            </Select>
+            <FromLinkedIn value={d.li.title ?? 'no current job'} differs={!d.li.title || !sameTitle(d.designation, d.li.title)} />
+          </Field>
+          <MultiInput label={t('stakeholder.emails')} values={d.emails} onChange={(v) => set({ emails: v })} placeholder="name@company.com" />
+          <MultiInput label={t('stakeholder.phones')} values={d.phones} onChange={(v) => set({ phones: v })} placeholder="98xxxxxxxx" />
+          <Field label="Department" hint="Leave empty to use the designation map">
+            <Select value={d.department} onChange={(e) => set({ department: e.target.value as Department })}>
+              <option value="">Auto</option>
+              {DEPARTMENTS.map((x) => <option key={x} value={x}>{x.charAt(0) + x.slice(1).toLowerCase()}</option>)}
+            </Select>
+          </Field>
+        </div>
+      )}
+    </div>
   );
 }
 
-function NewLeadForm({ onClose }: { onClose: () => void }) {
+interface CompanyForm { name: string; website: string; cityId: string; industryId: string; leadSourceId: string; employeeCount: string; licensePotential: string }
+const emptyCompany: CompanyForm = { name: '', website: '', cityId: '', industryId: '', leadSourceId: '', employeeCount: '', licensePotential: '' };
+
+/**
+ * New lead (account), LinkedIn first, with its stakeholders in the same popup. Switching between the Lead and
+ * Stakeholders tabs keeps everything typed. If the company already exists (same domain), the BDR joins it and the
+ * stakeholders are added there.
+ */
+export function AddAccountModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const { word, Word } = useWord();
   const cities = useCities();
   const industries = usePicklist('INDUSTRY');
   const sources = usePicklist('LEAD_SOURCE');
-  const [f, setF] = useState({ name: '', website: '', cityId: '', industryId: '', leadSourceId: '', employeeCount: '', licensePotential: '' });
+  const designations = useDesignations(open);
+  const [tab, setTab] = useState<AddTab>('lead');
+  const [f, setF] = useState<CompanyForm>(emptyCompany);
   const [liUrl, setLiUrl] = useState('');
   const [li, setLi] = useState<CompanyData | null>(null);
   const [manual, setManual] = useState(false);
-  const [joined, setJoined] = useState<Resolution | null>(null);
+  const [drafts, setDrafts] = useState<Draft[]>(() => [newDraft()]);
+  const [joined, setJoined] = useState<{ r: Resolution; failed: string[] } | null>(null);
+  useEffect(() => {
+    if (open) { setTab('lead'); setF(emptyCompany); setLiUrl(''); setLi(null); setManual(false); setDrafts([newDraft()]); setJoined(null); }
+  }, [open]);
 
   const onLi = (d: LinkedInData | null) => {
     const c = d?.kind === 'COMPANY' ? d : null;
@@ -154,6 +218,12 @@ function NewLeadForm({ onClose }: { onClose: () => void }) {
       setF((cur) => ({ ...cur, name: c.name ?? cur.name, website: c.website ? host(c.website) : cur.website, employeeCount: n != null ? String(n) : cur.employeeCount }));
     }
   };
+  const set = (k: keyof CompanyForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const count = f.employeeCount ? Number(f.employeeCount) : null;
+  const showForm = !!li || manual;
+  const toAdd = drafts.filter(started);
+  const leadOk = showForm && !!f.name.trim() && (!liUrl.trim() || !!companySlug(liUrl));
+  const draftsOk = toAdd.every(draftReady);
 
   const save = useAction(async () => {
     const r = await api.post<Resolution>('/api/accounts', {
@@ -163,283 +233,160 @@ function NewLeadForm({ onClose }: { onClose: () => void }) {
     });
     // A new lead keeps its LinkedIn link; joining an existing one only adds LinkedIn details if a page was uploaded.
     if (companySlug(liUrl) && (r.created || li)) await saveLinkedIn({ accountId: r.account.id }, liUrl, li);
-    return r;
+    const failed: string[] = [];
+    for (const d of toAdd) {
+      try { await createStakeholder(r.account.id, d); }
+      catch (e) { failed.push(`${d.fullName}: ${(e as Error).message}`); }
+    }
+    return { r, failed };
   }, {
-    invalidate: [['accounts']],
-    success: (r) => (r.created ? `${Word} created` : null),
-    onSuccess: (r) => { if (r.created) { onClose(); navigate(`/accounts/${r.account.id}`); } else setJoined(r); },
+    invalidate: [['accounts'], ['my-day']],
+    success: ({ r, failed }) => (r.created && !failed.length ? `${Word} created${toAdd.length ? ` with ${toAdd.length} stakeholder${toAdd.length > 1 ? 's' : ''}` : ''}` : null),
+    onSuccess: (res) => { if (res.r.created && !res.failed.length) { onClose(); navigate(`/accounts/${res.r.account.id}`); } else setJoined(res); },
   });
 
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
-  const count = f.employeeCount ? Number(f.employeeCount) : null;
-
   if (joined) {
+    const { r, failed } = joined;
     return (
-      <div className="space-y-3">
-        <div className="flex gap-2.5 rounded-lg bg-warning-soft p-3 text-[13px] text-[#202E64]">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <p><b>{joined.account.name}</b> is already in the CRM. You’ve been added to it, so you can work new stakeholders there.</p>
+      <Modal open={open} onClose={onClose} width="max-w-xl" title={r.created ? `${Word} created` : `${r.account.name} is already in the CRM`}>
+        <div className="space-y-3">
+          {!r.created && (
+            <div className="flex gap-2.5 rounded-lg bg-warning-soft p-3 text-[13px] text-[#202E64]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <p><b>{r.account.name}</b> is already in the CRM. You’ve been added to it{toAdd.length ? ', and your stakeholders were added there' : ''}.</p>
+            </div>
+          )}
+          {failed.length > 0 && (
+            <div className="rounded-lg border border-danger/30 bg-danger-soft p-3 text-[13px]">
+              <p className="mb-1 font-semibold text-danger">These stakeholders weren’t added:</p>
+              <ul className="list-disc space-y-0.5 pl-5">{failed.map((x) => <li key={x}>{x}</li>)}</ul>
+            </div>
+          )}
+          {r.alreadyTaken.length > 0 && (
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-ink-soft">Already being worked — don’t call these people:</p>
+              <ul className="divide-y divide-line rounded-lg border border-line">
+                {r.alreadyTaken.map((x, i) => (
+                  <li key={i} className="flex justify-between px-3 py-2 text-[13px]"><span>{x.name} <span className="text-ink-muted">· {x.designation}</span></span><span className="text-ink-muted">{x.bdrName}</span></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="flex justify-end"><Button variant="primary" onClick={() => { onClose(); navigate(`/accounts/${r.account.id}`); }}>Open {r.account.name}</Button></div>
         </div>
-        {joined.alreadyTaken.length > 0 && (
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-ink-soft">Already being worked — don’t call these people:</p>
-            <ul className="divide-y divide-line rounded-lg border border-line">
-              {joined.alreadyTaken.map((t, i) => (
-                <li key={i} className="flex justify-between px-3 py-2 text-[13px]"><span>{t.name} <span className="text-ink-muted">· {t.designation}</span></span><span className="text-ink-muted">{t.bdrName}</span></li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <div className="flex justify-end"><Button variant="primary" onClick={() => { onClose(); navigate(`/accounts/${joined.account.id}`); }}>Open {joined.account.name}</Button></div>
-      </div>
+      </Modal>
     );
   }
 
-  const showForm = !!li || manual;
   return (
-    <div className="space-y-4">
-      <LinkedInPicker kind="COMPANY" url={liUrl} onUrl={setLiUrl} data={li} onData={onLi} required />
-      {!showForm && (
-        <p className="text-xs text-ink-muted">No LinkedIn page for this company? <button type="button" onClick={() => setManual(true)} className="font-semibold text-brand-forest hover:underline">Enter the details by hand</button> (it will show as not checked on LinkedIn).</p>
-      )}
-      {showForm && (
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Company name" required className="col-span-2">
-            <Input value={f.name} onChange={set('name')} placeholder="Acme Technologies Pvt Ltd" />
-            <FromLinkedIn value={li?.name} differs={!!li?.name && !sameCompany(f.name, li.name)} />
-          </Field>
-          <Field label="Website" hint={li ? undefined : 'Used to find duplicates'} className="col-span-2">
-            <Input value={f.website} onChange={set('website')} placeholder="acme.com" />
-            <FromLinkedIn value={li?.website ? host(li.website) : null} differs={!!li?.website && !!f.website && !sameWebsite(f.website, li.website)} />
-          </Field>
-          <Field label="Employees">
-            <Input type="number" min={0} value={f.employeeCount} onChange={set('employeeCount')} />
-            <FromLinkedIn value={rangeLabel(li?.employeeRange)} differs={!!li && count != null && !inRange(count, li.employeeRange)} />
-          </Field>
-          <Field label="License potential" hint="Sets the size bucket"><Input type="number" min={0} value={f.licensePotential} onChange={set('licensePotential')} /></Field>
-          <Field label="City">
-            <Select value={f.cityId} onChange={set('cityId')}>
-              <option value="">Select…</option>
-              {cities.data?.map((c) => <option key={c.id} value={c.id}>{c.name}{c.priority !== 'NONE' ? ` · ${c.priority}` : ''}</option>)}
-            </Select>
-          </Field>
-          <Field label="Industry">
-            <Select value={f.industryId} onChange={set('industryId')}>
-              <option value="">Select…</option>
-              {industries.data?.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-            </Select>
-          </Field>
-          <Field label="Lead source" className="col-span-2">
-            <Select value={f.leadSourceId} onChange={set('leadSourceId')}>
-              <option value="">Select…</option>
-              {sources.data?.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-            </Select>
-          </Field>
-        </div>
-      )}
-      <div className="flex justify-end gap-2 border-t border-line pt-3">
+    <Modal open={open} onClose={onClose} width="max-w-xl" title={`New ${word}`}
+      subtitle="Start with LinkedIn: paste the link, upload the saved page, and the details fill in."
+      footer={<>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={!showForm || !f.name.trim() || (!!liUrl.trim() && !companySlug(liUrl))} loading={save.isPending} onClick={() => save.mutate(undefined)}>Create {word}</Button>
+        <Button variant="primary" disabled={!leadOk || !draftsOk} loading={save.isPending} onClick={() => save.mutate(undefined)}>
+          Create {word}{toAdd.length ? ` + ${toAdd.length} stakeholder${toAdd.length > 1 ? 's' : ''}` : ''}
+        </Button>
+      </>}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <Segmented value={tab} onChange={setTab} options={[
+          { value: 'lead', label: Word },
+          { value: 'stakeholders', label: `Stakeholders${toAdd.length ? ` (${toAdd.length})` : ''}` },
+        ]} />
+        {tab === 'lead' && !leadOk && toAdd.length > 0 && <span className="text-2xs text-ink-muted">Finish the {word} details to save.</span>}
+        {tab === 'stakeholders' && !draftsOk && <span className="text-2xs text-[#B45309]">Upload each stakeholder’s page, or remove it.</span>}
       </div>
-    </div>
-  );
-}
 
-interface SearchHit { id: string; name: string; domain?: string }
-
-/** New stakeholder from their LinkedIn experience page, added to one of the BDR's leads. */
-function NewStakeholderForm({ onClose }: { onClose: () => void }) {
-  const navigate = useNavigate();
-  const { word, Word } = useWord();
-  const t = useT();
-  const designations = useQuery({ queryKey: ['designations'], queryFn: () => api.get<DesignationOption[]>('/api/config/designations'), staleTime: 300_000 });
-  const [liUrl, setLiUrl] = useState('');
-  const [li, setLi] = useState<ProfileData | null>(null);
-  const [lead, setLead] = useState<SearchHit | null>(null);
-  const [q, setQ] = useState('');
-  const term = q.trim();
-  const found = useQuery({ queryKey: ['search', term], queryFn: () => api.get<{ accounts: SearchHit[] }>('/api/search', { q: term }), enabled: term.length >= 2 && !lead });
-  const [f, setF] = useState({ fullName: '', designation: '', department: '' as Department | '' });
-  const [emails, setEmails] = useState(['']);
-  const [phones, setPhones] = useState(['']);
-
-  const onLi = async (d: LinkedInData | null) => {
-    const p = d?.kind === 'PROFILE' ? d : null;
-    setLi(p);
-    if (!p) return;
-    setF((cur) => ({ ...cur, fullName: p.fullName ?? cur.fullName,
-      designation: closestDesignation(p.title, designations.data) ?? p.title ?? cur.designation, department: '' }));
-    // Suggest the lead that matches their current company.
-    if (p.company && !lead) {
-      setQ(p.company);
-      try {
-        const r = await api.get<{ accounts: SearchHit[] }>('/api/search', { q: p.company });
-        const hit = r.accounts.find((a) => sameCompany(a.name, p.company));
-        if (hit) setLead(hit);
-      } catch { /* the BDR can still pick by hand */ }
-    }
-  };
-
-  const matched = designations.data?.find((d) => d.designation === f.designation);
-  const companyOff = !!(li?.company && lead && !sameCompany(lead.name, li.company));
-
-  const save = useAction(async () => {
-    const s = await api.post<StakeholderView>(`/api/accounts/${lead!.id}/stakeholders`, {
-      fullName: f.fullName.trim(), designation: f.designation.trim() || null, department: f.department || null,
-      emails: emails.map((e) => e.trim()).filter(Boolean), phones: phones.map((p) => p.trim()).filter(Boolean),
-      linkedinUrl: cleanProfileUrl(liUrl), referredById: null, primarySpoc: false, decisionMaker: false,
-    });
-    await saveLinkedIn({ stakeholderId: s.id }, liUrl, li);
-    return s;
-  }, {
-    success: t('stakeholder.added'), invalidate: [['account', lead?.id], ['stakeholders', lead?.id], ['my-day'], ['accounts']],
-    onSuccess: (s) => { onClose(); navigate(`/accounts/${lead!.id}?stakeholder=${s.id}`); },
-  });
-
-  return (
-    <div className="space-y-4">
-      <LinkedInPicker kind="PROFILE" url={liUrl} onUrl={setLiUrl} data={li} onData={(d) => void onLi(d)} required />
-      {li && (
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={Word} required className="col-span-2">
-            {lead ? (
-              <div className="flex items-center justify-between rounded-xl border border-line bg-white px-3 py-2 text-[13px]">
-                <span className="font-semibold">{lead.name}{lead.domain && <span className="font-normal text-ink-muted"> · {lead.domain}</span>}</span>
-                <button type="button" onClick={() => setLead(null)} className="text-xs font-semibold text-brand-forest hover:underline">Change</button>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search your ${word}s…`} />
-                {(found.data?.accounts ?? []).length > 0 && (
-                  <ul className="max-h-40 overflow-y-auto rounded-xl border border-line bg-white">
-                    {found.data!.accounts.map((a) => (
-                      <li key={a.id}><button type="button" onClick={() => setLead(a)} className="w-full px-3 py-1.5 text-left text-[13px] hover:bg-canvas">{a.name}{a.domain && <span className="text-ink-muted"> · {a.domain}</span>}</button></li>
-                    ))}
-                  </ul>
-                )}
-                {term.length >= 2 && found.data && !found.data.accounts.length && <p className="text-2xs text-ink-muted">No {word} found. Add the {word} first with the {Word} tab.</p>}
-              </div>
-            )}
-            {companyOff && <FromLinkedIn value={`works at ${li.company}`} differs />}
-          </Field>
-          <Field label={t('stakeholder.fullName')} required>
-            <Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
-            <FromLinkedIn value={li.fullName} differs={!!li.fullName && li.fullName.toLowerCase() !== f.fullName.trim().toLowerCase()} />
-          </Field>
-          <Field label={t('stakeholder.designation')}>
-            <Select value={f.designation} onChange={(e) => setF({ ...f, designation: e.target.value, department: '' })}>
-              <option value="">Select designation…</option>
-              {f.designation && !matched && <option value={f.designation}>{f.designation} · not in the list yet</option>}
-              {designations.data?.map((d) => <option key={d.id} value={d.designation}>{d.designation} · L{d.level} · {d.department}</option>)}
-            </Select>
-            <FromLinkedIn value={li.title} differs={!!li.title && !sameTitle(f.designation, li.title)} />
-          </Field>
-          <MultiInput label={t('stakeholder.emails')} values={emails} onChange={setEmails} placeholder="name@company.com" />
-          <MultiInput label={t('stakeholder.phones')} values={phones} onChange={setPhones} placeholder="98xxxxxxxx" />
-          <Field label="Department" hint="Leave empty to use the designation map">
-            <Select value={f.department} onChange={(e) => setF({ ...f, department: e.target.value as Department })}>
-              <option value="">Auto</option>
-              {DEPARTMENTS.map((d) => <option key={d} value={d}>{d.charAt(0) + d.slice(1).toLowerCase()}</option>)}
-            </Select>
-          </Field>
-        </div>
-      )}
-      <div className="flex justify-end gap-2 border-t border-line pt-3">
-        <Button onClick={onClose}>{t('common.cancel')}</Button>
-        <Button variant="primary" disabled={!li || !lead || !f.fullName.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>{t('stakeholder.add')}</Button>
+      {/* Both tabs stay mounted, so switching never loses what was typed. */}
+      <div className={cn('space-y-4', tab !== 'lead' && 'hidden')}>
+        <LinkedInPicker kind="COMPANY" url={liUrl} onUrl={setLiUrl} data={li} onData={onLi} required />
+        {!showForm && (
+          <p className="text-xs text-ink-muted">No LinkedIn page for this company? <button type="button" onClick={() => setManual(true)} className="font-semibold text-brand-forest hover:underline">Enter the details by hand</button> (it will show as not checked on LinkedIn).</p>
+        )}
+        {showForm && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Company name" required className="col-span-2">
+              <Input value={f.name} onChange={set('name')} placeholder="Acme Technologies Pvt Ltd" />
+              <FromLinkedIn value={li?.name} differs={!!li?.name && !sameCompany(f.name, li.name)} />
+            </Field>
+            <Field label="Website" hint={li ? undefined : 'Used to find duplicates'} className="col-span-2">
+              <Input value={f.website} onChange={set('website')} placeholder="acme.com" />
+              <FromLinkedIn value={li?.website ? host(li.website) : null} differs={!!li?.website && !!f.website && !sameWebsite(f.website, li.website)} />
+            </Field>
+            <Field label="Employees">
+              <Input type="number" min={0} value={f.employeeCount} onChange={set('employeeCount')} />
+              <FromLinkedIn value={rangeLabel(li?.employeeRange)} differs={!!li && count != null && !inRange(count, li.employeeRange)} />
+            </Field>
+            <Field label="License potential" hint="Sets the size bucket"><Input type="number" min={0} value={f.licensePotential} onChange={set('licensePotential')} /></Field>
+            <Field label="City">
+              <Select value={f.cityId} onChange={set('cityId')}>
+                <option value="">Select…</option>
+                {cities.data?.map((c) => <option key={c.id} value={c.id}>{c.name}{c.priority !== 'NONE' ? ` · ${c.priority}` : ''}</option>)}
+              </Select>
+            </Field>
+            <Field label="Industry">
+              <Select value={f.industryId} onChange={set('industryId')}>
+                <option value="">Select…</option>
+                {industries.data?.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </Select>
+            </Field>
+            <Field label="Lead source" className="col-span-2">
+              <Select value={f.leadSourceId} onChange={set('leadSourceId')}>
+                <option value="">Select…</option>
+                {sources.data?.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </Select>
+            </Field>
+          </div>
+        )}
       </div>
-    </div>
+
+      <div className={cn('space-y-3', tab !== 'stakeholders' && 'hidden')}>
+        {drafts.map((d, i) => (
+          <StakeholderDraft key={d.key} d={d} index={i} companyName={f.name || li?.name || undefined} designations={designations.data}
+            onChange={(nd) => setDrafts((cur) => cur.map((x) => (x.key === d.key ? nd : x)))}
+            onRemove={drafts.length > 1 || started(d) ? () => setDrafts((cur) => { const rest = cur.filter((x) => x.key !== d.key); return rest.length ? rest : [newDraft()]; }) : undefined} />
+        ))}
+        <Button icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setDrafts((cur) => [...cur, newDraft()])}>Add another stakeholder</Button>
+      </div>
+    </Modal>
   );
 }
 
 const DEPARTMENTS: Department[] = ['FINANCE', 'HR', 'PAYROLL', 'OTHER'];
 
 /** Add a person at an account. Several emails/phones are allowed; duplicates elsewhere are blocked by the server. */
-export function AddStakeholderModal({ open, onClose, accountId, stakeholders = [] }: {
-  open: boolean; onClose: () => void; accountId: string; stakeholders?: StakeholderView[];
+export function AddStakeholderModal({ open, onClose, accountId, accountName, stakeholders = [] }: {
+  open: boolean; onClose: () => void; accountId: string; accountName?: string; stakeholders?: StakeholderView[];
 }) {
-  const designations = useQuery({
-    queryKey: ['designations'],
-    queryFn: () => api.get<DesignationOption[]>('/api/config/designations'),
-    enabled: open,
-    staleTime: 300_000,
-  });
-  const empty = { fullName: '', designation: '', department: '' as Department | '', linkedinUrl: '', referredById: '', primarySpoc: false, decisionMaker: false };
-  const [f, setF] = useState(empty);
-  const [emails, setEmails] = useState(['']);
-  const [phones, setPhones] = useState(['']);
-  const [aiFilled, setAiFilled] = useState(false);
+  const designations = useDesignations(open);
+  const [d, setD] = useState<Draft>(newDraft);
+  const [x, setX] = useState({ referredById: '', primarySpoc: false, decisionMaker: false });
   const t = useT();
-  useEffect(() => { if (open) { setF(empty); setEmails(['']); setPhones(['']); setAiFilled(false); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setD(newDraft()); setX({ referredById: '', primarySpoc: false, decisionMaker: false }); } }, [open]);
 
-  // Only fills empty fields, so a half-typed form isn't overwritten.
-  const applyAi = (r: StakeholderFill) => {
-    setF((cur) => ({ ...cur,
-      fullName: cur.fullName || r.fullName || '', designation: cur.designation || closestDesignation(r.designation, designations.data) || r.designation || '',
-      department: cur.department || r.department || '', linkedinUrl: cur.linkedinUrl || r.linkedinUrl || '' }));
-    if (r.emails.length) setEmails((cur) => [...cur.filter(Boolean), ...r.emails.filter((e) => !cur.includes(e))]);
-    if (r.phones.length) setPhones((cur) => [...cur.filter(Boolean), ...r.phones.filter((p) => !cur.includes(p))]);
-    setAiFilled(true);
-  };
-
-  const matchedDesignation = designations.data?.find((d) => d.designation === f.designation);
-
-  const save = useAction(() => api.post<StakeholderView>(`/api/accounts/${accountId}/stakeholders`, {
-    fullName: f.fullName.trim(), designation: f.designation.trim() || null, department: f.department || null,
-    emails: emails.map((e) => e.trim()).filter(Boolean), phones: phones.map((p) => p.trim()).filter(Boolean),
-    linkedinUrl: f.linkedinUrl.trim() || null, referredById: f.referredById || null,
-    primarySpoc: f.primarySpoc, decisionMaker: f.decisionMaker,
-  }), { success: t('stakeholder.added'), invalidate: [['account', accountId], ['stakeholders', accountId], ['my-day']], onSuccess: onClose });
+  const save = useAction(() => createStakeholder(accountId, d, { referredById: x.referredById || null, primarySpoc: x.primarySpoc, decisionMaker: x.decisionMaker }),
+    { success: t('stakeholder.added'), invalidate: [['account', accountId], ['stakeholders', accountId], ['my-day']], onSuccess: onClose });
 
   return (
-    <Modal open={open} onClose={onClose} title={t('stakeholder.add')} subtitle={t('stakeholder.subtitle')}
-      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={!f.fullName.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>{t('stakeholder.add')}</Button></>}>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="col-span-2">
-          <AiAssist<StakeholderFill> endpoint="/api/ai/fill/STAKEHOLDER" onResult={applyAi} title={t('ai.stakeholderTitle')}
-            example={t('ai.stakeholderExample')} pastePlaceholder={t('ai.stakeholderPaste')} />
-          <div className="mt-2"><CardScanButton onResult={(c) => applyAi({ transcript: '', fullName: c.fullName, designation: c.designation,
-            department: (c.department as Department | null) ?? null, emails: c.emails, phones: c.phones, linkedinUrl: c.linkedin })} /></div>
-          {aiFilled && <p className="mt-1.5 text-xs text-ink-muted">{t('ai.filledCheck')}</p>}
-          <StakeholderCsv accountId={accountId} designations={designations.data} onDone={onClose} />
-        </div>
-        <Field label={t('stakeholder.fullName')} required><Input autoFocus value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
-        <Field label={t('stakeholder.designation')}
-          hint={matchedDesignation
-            ? `Mapped automatically: L${matchedDesignation.level} · ${matchedDesignation.department.charAt(0) + matchedDesignation.department.slice(1).toLowerCase()}`
-            : f.designation ? 'This title isn’t in the list, so level and department stay blank. Pick the closest one if it fits.'
-            : 'Choose a designation to fill level and department.'}>
-          <Select value={f.designation} onChange={(e) => setF({ ...f, designation: e.target.value, department: '' })}>
-            <option value="">Select designation…</option>
-            {f.designation && !matchedDesignation && <option value={f.designation}>{f.designation} · not in the list yet</option>}
-            {designations.data?.map((d) => (
-              <option key={d.id} value={d.designation}>
-                {d.designation} · L{d.level} · {d.department}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <MultiInput label={t('stakeholder.emails')} values={emails} onChange={setEmails} placeholder="name@company.com" />
-        <MultiInput label={t('stakeholder.phones')} values={phones} onChange={setPhones} placeholder="98xxxxxxxx" />
-        <Field label="Department" hint="Leave empty to use the designation map">
-          <Select value={f.department} onChange={(e) => setF({ ...f, department: e.target.value as Department })}>
-            <option value="">Auto</option>
-            {DEPARTMENTS.map((d) => <option key={d} value={d}>{d.charAt(0) + d.slice(1).toLowerCase()}</option>)}
-          </Select>
-        </Field>
-        <Field label="LinkedIn"><Input value={f.linkedinUrl} onChange={(e) => setF({ ...f, linkedinUrl: e.target.value })} placeholder="linkedin.com/in/…" /></Field>
-        {stakeholders.length > 0 && (
-          <Field label="Referred by" className="col-span-2">
-            <Select value={f.referredById} onChange={(e) => setF({ ...f, referredById: e.target.value })}>
-              <option value="">Nobody</option>
-              {stakeholders.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName ?? ''} · {s.designation}</option>)}
-            </Select>
-          </Field>
+    <Modal open={open} onClose={onClose} width="max-w-xl" title={t('stakeholder.add')} subtitle="Paste their LinkedIn link and upload their saved experience page. The details fill in from it."
+      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={!draftReady(d)} loading={save.isPending} onClick={() => save.mutate(undefined)}>{t('stakeholder.add')}</Button></>}>
+      <div className="space-y-3">
+        <StakeholderDraft d={d} onChange={setD} companyName={accountName} designations={designations.data} />
+        {d.li && (
+          <>
+            {stakeholders.length > 0 && (
+              <Field label="Referred by">
+                <Select value={x.referredById} onChange={(e) => setX({ ...x, referredById: e.target.value })}>
+                  <option value="">Nobody</option>
+                  {stakeholders.map((s) => <option key={s.id} value={s.id}>{s.firstName} {s.lastName ?? ''} · {s.designation}</option>)}
+                </Select>
+              </Field>
+            )}
+            <div className="flex gap-5 pt-1">
+              <Checkbox checked={x.primarySpoc} onChange={(v) => setX({ ...x, primarySpoc: v })} label="Primary SPOC" />
+              <Checkbox checked={x.decisionMaker} onChange={(v) => setX({ ...x, decisionMaker: v })} label="Decision maker" />
+            </div>
+          </>
         )}
-        <div className="col-span-2 flex gap-5 pt-1">
-          <Checkbox checked={f.primarySpoc} onChange={(v) => setF({ ...f, primarySpoc: v })} label="Primary SPOC" />
-          <Checkbox checked={f.decisionMaker} onChange={(v) => setF({ ...f, decisionMaker: v })} label="Decision maker" />
-        </div>
       </div>
     </Modal>
   );
