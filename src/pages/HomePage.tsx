@@ -69,7 +69,7 @@ function BdrHome({ preset, setPreset, first }: HomeProps) {
             <p className="mt-0.5 text-[13px] text-paper/55">{overdue ? `${overdue} overdue — start with ${overdue === 1 ? 'that one' : 'those'}.` : 'You’re on track. Keep the momentum going.'}</p>
           </div>
           <div className="flex gap-2">
-            <button onClick={() => setAdding(true)} className="inline-flex h-10 items-center gap-2 rounded-full border border-white/15 px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-white/10"><Plus className="h-4 w-4" />New account</button>
+            <button onClick={() => setAdding(true)} className="inline-flex h-10 items-center gap-2 rounded-full border border-white/15 px-4 text-[13px] font-semibold text-paper transition-colors hover:bg-white/10"><Plus className="h-4 w-4" />New lead</button>
             <button onClick={() => navigate('/my-day')} className="inline-flex h-10 items-center gap-2 rounded-full bg-brand-mint px-4 text-[13px] font-semibold text-brand-night shadow-[0_0_20px_rgba(35,178,74,.4)] transition-transform hover:-translate-y-0.5"><PhoneCall className="h-4 w-4" />Open My Day</button>
           </div>
         </div>

@@ -23,6 +23,8 @@ import { AddStakeholderModal, EditAccountModal, EditStakeholderModal } from '@/f
 import { AssignModal, SubmitSqlModal } from '@/features/sql/SqlForms';
 import { BookMeetingModal, KeepActiveModal, MoveInactiveModal, ReactivateModal, RecordOutcomeModal, RescheduleMeetingModal, type MeetingRef } from '@/features/pipeline/PipelineForms';
 import { OpportunityPanel } from '@/features/pipeline/OpportunityPanel';
+import { LinkedInLink, LinkedInStatus, accountDiffs, stakeholderDiffs, useLinkedIn } from '@/features/linkedin/LinkedIn';
+import type { LinkedInSnap } from '@/lib/linkedin';
 
 const DEPT_ORDER: Department[] = ['FINANCE', 'HR', 'PAYROLL', 'OTHER'];
 interface Coverage { function: Department; engaged: boolean; bestLevel?: number; stakeholders: number }
@@ -39,6 +41,7 @@ export default function AccountDetailPage() {
   const { data, isLoading, error } = useQuery({ queryKey: ['account', id], queryFn: () => api.get<AccountPage>(`/api/accounts/${id}`) });
   // Latest SQL for this account, so the BDR sees why the manager rejected it.
   const sqls = useQuery({ queryKey: ['sql', 'account', id], queryFn: () => api.get<SqlRow[]>(`/api/sql?accountId=${id}`) });
+  const linkedin = useLinkedIn(id);
   const mt = useQuery({ queryKey: ['account', id, 'mt'], queryFn: () => api.get<Multithreading>(`/api/accounts/${id}/multithreading`), enabled: !!data && data.account.zone === 'PIPELINE' });
   const cities = useCities();
   const industries = usePicklist('INDUSTRY');
@@ -71,6 +74,8 @@ export default function AccountDetailPage() {
   const reschedule = (m: MeetingRow) => setRescheduleFor({ id: m.id, level: m.level, accountId: a.id, accountName: a.name, scheduledStart: m.scheduledStart, meetingLink: m.meetingLink });
   const city = cities.data?.find((c) => c.id === a.cityId);
   const industry = industries.data?.find((i) => i.id === a.industryId);
+  const liCompany = linkedin.data?.account ?? null;
+  const liDiffs = accountDiffs(a, liCompany);
   const openMeetings = data.meetings.filter((m) => !m.outcome && ['SCHEDULED', 'RESCHEDULED'].includes(m.status));
 
   return (
@@ -93,6 +98,10 @@ export default function AccountDetailPage() {
                 {data.opportunity?.temperature && <TemperatureBadge t={data.opportunity.temperature} />}
                 {a.reviewFlaggedAt && a.status === 'ACTIVE' && <Badge tone="warning">Flagged — no activity</Badge>}
                 {a.icpFit === 'NO' && <Badge tone="danger">Not ICP</Badge>}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                {liCompany?.url && <LinkedInLink url={liCompany.url} className="text-[#7FB8F0]" />}
+                <LinkedInStatus snap={liCompany} diffs={liDiffs} compact dark />
               </div>
             </div>
           </div>
@@ -181,7 +190,7 @@ export default function AccountDetailPage() {
                   <div key={d} className="mb-1">
                     <p className="flex items-center gap-2 px-1 pb-2 pt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"><span className="h-1.5 w-1.5 rounded-full bg-brand-mint" />{humanize(d)}<span className="font-normal normal-case tracking-normal">· {data.stakeholdersByDepartment[d]!.length}</span></p>
                     {data.stakeholdersByDepartment[d]!.map((s) => (
-                      <StakeholderRow key={s.id} s={s} highlight={s.id === highlight} accountId={a.id}
+                      <StakeholderRow key={s.id} s={s} highlight={s.id === highlight} accountId={a.id} accountName={a.name} li={linkedin.data?.stakeholders[s.id]}
                         onCall={() => setCall({ stakeholderId: s.id, name: fullName(s.firstName, s.lastName), designation: s.designation, accountName: a.name, phones: s.phones })} />
                     ))}
                   </div>
@@ -251,6 +260,11 @@ export default function AccountDetailPage() {
                 <div key={k} className="flex justify-between gap-3"><dt className="text-ink-muted">{k}</dt><dd className="text-right font-medium">{v}</dd></div>
               ))}
             </dl>
+            <div className="mt-3 space-y-1.5 border-t border-line pt-3 text-[13px]">
+              <div className="flex justify-between gap-3"><span className="text-ink-muted">LinkedIn</span>{liCompany?.url ? <LinkedInLink url={liCompany.url} label="Company page" /> : <span className="font-medium">—</span>}</div>
+              <LinkedInStatus snap={liCompany} diffs={liDiffs} />
+              {liCompany?.uploadedBy && <p className="text-2xs text-ink-muted">Checked by {liCompany.uploadedBy}{liCompany.uploadedAt && ` · ${fmtDate(liCompany.uploadedAt)}`}</p>}
+            </div>
           </Card>
         </aside>
       </div>
@@ -283,7 +297,8 @@ function OwnerRow({ label, name }: { label: string; name?: string }) {
   );
 }
 
-function StakeholderRow({ s, onCall, highlight, accountId }: { s: StakeholderView; onCall: () => void; highlight: boolean; accountId: string }) {
+function StakeholderRow({ s, onCall, highlight, accountId, accountName, li }: { s: StakeholderView; onCall: () => void; highlight: boolean; accountId: string; accountName: string; li?: LinkedInSnap }) {
+  const diffs = stakeholderDiffs(s, accountName, li);
   const [menu, setMenu] = useState(false);
   const [dnc, setDnc] = useState(false);
   const [edit, setEdit] = useState(false);
@@ -305,12 +320,18 @@ function StakeholderRow({ s, onCall, highlight, accountId }: { s: StakeholderVie
           {s.doNotContact && <Badge tone="danger"><Ban className="h-3 w-3" />DNC</Badge>}
           {s.masked && <Badge>Another BDR’s contact</Badge>}
         </p>
+        {!s.masked && li && (
+          <div className="mt-1 text-xs"><LinkedInStatus snap={li} diffs={diffs} compact /></div>
+        )}
+        {!s.masked && diffs.length > 0 && (
+          <p className="mt-0.5 text-2xs text-[#B45309]">{diffs.map((x) => `${x.field}: ${x.entered} · LinkedIn: ${x.linkedin}`).join('  |  ')}</p>
+        )}
         <p className="truncate text-xs text-ink-muted">{s.designation ?? '—'}{s.level ? ` · L${s.level}` : s.designation ? ' · no level' : ''}{s.callAttempts > 0 && ` · ${s.callAttempts} call${s.callAttempts > 1 ? 's' : ''}`}{s.lastInteractionAt && ` · last ${relTime(s.lastInteractionAt)}`}</p>
       </div>
       <EngagementBadge status={s.engagement} />
       <div className="flex items-center gap-1">
         {email && <EmailButton to={email.email} stakeholder={s} accountId={accountId} />}
-        {s.linkedinUrl && <a href={s.linkedinUrl.startsWith('http') ? s.linkedinUrl : `https://${s.linkedinUrl}`} target="_blank" rel="noreferrer"><Button size="icon" variant="ghost"><Linkedin className="h-4 w-4" /></Button></a>}
+        {s.linkedinUrl && <a href={s.linkedinUrl.startsWith('http') ? s.linkedinUrl : `https://${s.linkedinUrl}`} target="_blank" rel="noreferrer" title={s.linkedinUrl}><Button size="icon" variant="ghost"><Linkedin className="h-4 w-4 text-[#0A66C2]" /></Button></a>}
         {phone && !s.doNotContact && !s.masked && (
           <a href={`tel:${phone.e164}`} onClick={onCall} title={phone.e164}>
             <Button size="sm" icon={<Phone className="h-3.5 w-3.5" />}><span className="tabular-nums">{phone.e164}</span></Button>

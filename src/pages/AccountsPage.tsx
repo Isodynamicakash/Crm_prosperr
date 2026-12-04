@@ -104,7 +104,7 @@ export default function AccountsPage({ myLeads = false }: { myLeads?: boolean })
         actions={<>
           <Button icon={<Download className="h-3.5 w-3.5" />} onClick={() => api.download('/api/accounts', { ...query, format: 'csv', page: undefined, size: undefined }, 'accounts.csv').catch((e) => toast.error(e.message))}>Export</Button>
           {(is('BDR') || is('MANAGER', 'ADMIN')) && <Button icon={<Upload className="h-3.5 w-3.5" />} onClick={() => setImporting(true)}>Import</Button>}
-          {(is('BDR') || is('MANAGER', 'ADMIN')) && <Button variant="primary" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setAdding(true)}>New account</Button>}
+          {(is('BDR') || is('MANAGER', 'ADMIN')) && <Button variant="primary" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setAdding(true)}>{is('BDR') ? 'New lead' : 'New account'}</Button>}
         </>} />
 
       {(views.data?.length ?? 0) > 0 && (
@@ -160,7 +160,7 @@ export default function AccountsPage({ myLeads = false }: { myLeads?: boolean })
 
         {isLoading ? <SkeletonRows rows={8} /> : !data?.items.length ? (
           <Empty icon={<Building2 className="h-5 w-5" />} title="No accounts match" body="Try clearing a filter, or add a new account."
-            action={is('BDR') ? <Button variant="primary" onClick={() => setAdding(true)} icon={<Plus className="h-3.5 w-3.5" />}>New account</Button> : undefined} />
+            action={is('BDR') ? <Button variant="primary" onClick={() => setAdding(true)} icon={<Plus className="h-3.5 w-3.5" />}>New lead</Button> : undefined} />
         ) : (
           <>
           <ul className={cn('space-y-2 p-2 md:hidden', isFetching && 'opacity-70')}>
