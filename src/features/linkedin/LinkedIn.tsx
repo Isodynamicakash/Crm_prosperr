@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, BadgeCheck, ExternalLink, FileUp, Linkedin, Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -22,15 +22,100 @@ export function useLinkedIn(accountId?: string) {
   });
 }
 
-/** A LinkedIn link shown as a real link, so anyone can open it in one click. */
-export function LinkedInLink({ url, label, className }: { url?: string | null; label?: ReactNode; className?: string }) {
+interface Preview { url: string; ok: boolean; title?: string; description?: string | null; image?: string | null; reason?: string; notFound?: boolean }
+
+/**
+ * Wraps a LinkedIn link: hovering it shows a WhatsApp-style preview card (picture, title, description) fetched for
+ * that link. If LinkedIn doesn't share a preview, the card shows what was read from the uploaded page instead.
+ */
+export function LinkedInHover({ url, snap, align = 'left', children }: { url: string; snap?: LinkedInSnap | null; align?: 'left' | 'right'; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const show = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setOpen(true), 250); };
+  const hide = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setOpen(false), 200); };
+  const q = useQuery({
+    queryKey: ['linkedin-preview', url],
+    queryFn: () => api.get<Preview>('/api/linkedin/preview', { url }),
+    enabled: open, staleTime: 3_600_000, retry: false,
+  });
+  return (
+    <span className="relative inline-flex min-w-0" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+      {children}
+      {open && (
+        <span onClick={(e) => e.stopPropagation()}
+          className={cn('absolute top-full z-50 mt-2 block w-80 overflow-hidden rounded-2xl border border-line bg-white text-left text-ink shadow-[0_18px_50px_-12px_rgba(0,0,0,.35)] animate-[fade-in_.15s_ease-out]',
+            align === 'right' ? 'right-0' : 'left-0')}>
+          <PreviewBody url={url} q={q.data} loading={q.isLoading} snap={snap} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+function PreviewBody({ url, q, loading, snap }: { url: string; q?: Preview; loading: boolean; snap?: LinkedInSnap | null }) {
+  const person = /\/in\//i.test(url);
+  const d = snap?.data;
+  const host = 'linkedin.com';
+  if (loading) {
+    return (
+      <span className="flex gap-3 p-3">
+        <span className={cn('h-14 w-14 shrink-0 animate-pulse bg-canvas', person ? 'rounded-full' : 'rounded-xl')} />
+        <span className="flex-1 space-y-2 pt-1"><span className="block h-3 w-3/4 animate-pulse rounded bg-canvas" /><span className="block h-3 w-1/2 animate-pulse rounded bg-canvas" /></span>
+      </span>
+    );
+  }
+  if (q?.ok) {
+    return (
+      <span className="block">
+        {q.image && !person && <img src={q.image} alt="" className="block h-36 w-full object-cover" referrerPolicy="no-referrer" />}
+        <span className="flex gap-3 p-3">
+          {q.image && person && <img src={q.image} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" />}
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13.5px] font-semibold leading-snug">{q.title}</span>
+            {q.description && <span className="mt-1 line-clamp-3 block text-xs text-ink-soft">{q.description}</span>}
+            <span className="mt-1.5 flex items-center gap-1 text-2xs text-ink-muted"><Linkedin className="h-3 w-3 text-[#0A66C2]" />{host}
+              <span className="ml-auto inline-flex items-center gap-0.5 font-semibold text-[#1A7F36]"><BadgeCheck className="h-3 w-3" />Link works</span></span>
+          </span>
+        </span>
+      </span>
+    );
+  }
+  if (q?.notFound) {
+    return <span className="flex gap-2 p-3 text-[13px] text-danger"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />LinkedIn says this page doesn’t exist. Check the link.</span>;
+  }
+  // No preview from LinkedIn: show what the uploaded page said.
+  const lines = person
+    ? [d?.fullName, d?.title ? `${d.title}${d.company ? ` at ${d.company}` : ''}` : null, d?.since ? `Since ${d.since}${d.employmentType ? ` · ${d.employmentType}` : ''}` : null]
+    : [d?.name, rangeLabel(d?.employeeRange), d?.website ? d.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') : null];
+  const has = lines.some(Boolean);
+  return (
+    <span className="block p-3">
+      <span className="flex gap-3">
+        <span className={cn('flex h-12 w-12 shrink-0 items-center justify-center bg-[#0A66C2]/10 text-[#0A66C2]', person ? 'rounded-full' : 'rounded-xl')}><Linkedin className="h-5 w-5" /></span>
+        <span className="min-w-0 flex-1">
+          {has ? lines.filter(Boolean).map((l, i) => <span key={i} className={cn('block', i === 0 ? 'text-[13.5px] font-semibold' : 'text-xs text-ink-soft')}>{l}</span>)
+            : <span className="block text-[13px] font-semibold">{url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</span>}
+        </span>
+      </span>
+      <span className="mt-2 block text-2xs text-ink-muted">
+        {has ? `LinkedIn didn’t share a preview, so this is from the page ${snap?.uploadedBy ?? 'the BDR'} uploaded.` : 'LinkedIn didn’t share a preview. Open the link to check it.'}
+      </span>
+    </span>
+  );
+}
+
+/** A LinkedIn link shown as a real link, with a preview card on hover. */
+export function LinkedInLink({ url, label, className, snap, align }: { url?: string | null; label?: ReactNode; className?: string; snap?: LinkedInSnap | null; align?: 'left' | 'right' }) {
   if (!url) return null;
   return (
-    <a href={href(url)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
-      className={cn('inline-flex min-w-0 items-center gap-1 text-[#0A66C2] hover:underline', className)}>
-      <Linkedin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{label ?? url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</span>
-      <ExternalLink className="h-3 w-3 shrink-0 opacity-60" />
-    </a>
+    <LinkedInHover url={href(url)} snap={snap} align={align}>
+      <a href={href(url)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
+        className={cn('inline-flex min-w-0 items-center gap-1 text-[#0A66C2] hover:underline', className)}>
+        <Linkedin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{label ?? url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</span>
+        <ExternalLink className="h-3 w-3 shrink-0 opacity-60" />
+      </a>
+    </LinkedInHover>
   );
 }
 

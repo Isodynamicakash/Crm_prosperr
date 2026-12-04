@@ -204,7 +204,7 @@ function TopBar({ onSearch, onMenu }: { onSearch: () => void; onMenu: () => void
       <div className="flex min-w-0 items-center gap-2.5">
         <button onClick={onMenu} aria-label="Open menu" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#141614] text-brand-mint lg:hidden"><LogoMark size={20} tone="light" /></button>
         {Icon && <span className="hidden h-8 w-8 shrink-0 sm:flex items-center justify-center rounded-xl bg-brand-forest text-white"><Icon className="h-4 w-4" /></span>}
-        {crumbs[0] === 'accounts' && crumbs[1] && <><NavLink to="/accounts" className="hidden text-[13px] font-medium text-brand-forest/70 hover:text-brand-forest sm:inline">Accounts</NavLink><span className="hidden text-brand-forest/30 sm:inline">/</span></>}
+        {crumbs[0] === 'accounts' && crumbs[1] && <><NavLink to="/accounts" className="hidden text-[13px] font-medium text-brand-forest/70 hover:text-brand-forest sm:inline">{user?.role === 'BDR' ? 'Leads' : 'Accounts'}</NavLink><span className="hidden text-brand-forest/30 sm:inline">/</span></>}
         <span className="truncate font-display text-[16px] font-medium tracking-[-0.02em]">{title}</span>
       </div>
       <div className="flex items-center gap-2">

@@ -23,7 +23,7 @@ import { AddStakeholderModal, EditAccountModal, EditStakeholderModal } from '@/f
 import { AssignModal, SubmitSqlModal } from '@/features/sql/SqlForms';
 import { BookMeetingModal, KeepActiveModal, MoveInactiveModal, ReactivateModal, RecordOutcomeModal, RescheduleMeetingModal, type MeetingRef } from '@/features/pipeline/PipelineForms';
 import { OpportunityPanel } from '@/features/pipeline/OpportunityPanel';
-import { LinkedInLink, LinkedInStatus, accountDiffs, stakeholderDiffs, useLinkedIn } from '@/features/linkedin/LinkedIn';
+import { LinkedInHover, LinkedInLink, LinkedInStatus, accountDiffs, stakeholderDiffs, useLinkedIn } from '@/features/linkedin/LinkedIn';
 import type { LinkedInSnap } from '@/lib/linkedin';
 
 const DEPT_ORDER: Department[] = ['FINANCE', 'HR', 'PAYROLL', 'OTHER'];
@@ -100,7 +100,7 @@ export default function AccountDetailPage() {
                 {a.icpFit === 'NO' && <Badge tone="danger">Not ICP</Badge>}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                {liCompany?.url && <LinkedInLink url={liCompany.url} className="text-[#7FB8F0]" />}
+                {liCompany?.url && <LinkedInLink url={liCompany.url} snap={liCompany} className="text-[#7FB8F0]" />}
                 <LinkedInStatus snap={liCompany} diffs={liDiffs} compact dark />
               </div>
             </div>
@@ -261,7 +261,7 @@ export default function AccountDetailPage() {
               ))}
             </dl>
             <div className="mt-3 space-y-1.5 border-t border-line pt-3 text-[13px]">
-              <div className="flex justify-between gap-3"><span className="text-ink-muted">LinkedIn</span>{liCompany?.url ? <LinkedInLink url={liCompany.url} label="Company page" /> : <span className="font-medium">—</span>}</div>
+              <div className="flex justify-between gap-3"><span className="text-ink-muted">LinkedIn</span>{liCompany?.url ? <LinkedInLink url={liCompany.url} label="Company page" snap={liCompany} align="right" /> : <span className="font-medium">—</span>}</div>
               <LinkedInStatus snap={liCompany} diffs={liDiffs} />
               {liCompany?.uploadedBy && <p className="text-2xs text-ink-muted">Checked by {liCompany.uploadedBy}{liCompany.uploadedAt && ` · ${fmtDate(liCompany.uploadedAt)}`}</p>}
             </div>
@@ -331,7 +331,11 @@ function StakeholderRow({ s, onCall, highlight, accountId, accountName, li }: { 
       <EngagementBadge status={s.engagement} />
       <div className="flex items-center gap-1">
         {email && <EmailButton to={email.email} stakeholder={s} accountId={accountId} />}
-        {s.linkedinUrl && <a href={s.linkedinUrl.startsWith('http') ? s.linkedinUrl : `https://${s.linkedinUrl}`} target="_blank" rel="noreferrer" title={s.linkedinUrl}><Button size="icon" variant="ghost"><Linkedin className="h-4 w-4 text-[#0A66C2]" /></Button></a>}
+        {s.linkedinUrl && (
+          <LinkedInHover url={s.linkedinUrl.startsWith('http') ? s.linkedinUrl : `https://${s.linkedinUrl}`} snap={li} align="right">
+            <a href={s.linkedinUrl.startsWith('http') ? s.linkedinUrl : `https://${s.linkedinUrl}`} target="_blank" rel="noreferrer"><Button size="icon" variant="ghost"><Linkedin className="h-4 w-4 text-[#0A66C2]" /></Button></a>
+          </LinkedInHover>
+        )}
         {phone && !s.doNotContact && !s.masked && (
           <a href={`tel:${phone.e164}`} onClick={onCall} title={phone.e164}>
             <Button size="sm" icon={<Phone className="h-3.5 w-3.5" />}><span className="tabular-nums">{phone.e164}</span></Button>
