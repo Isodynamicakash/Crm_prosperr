@@ -69,6 +69,8 @@ export default function AccountDetailPage() {
   const inPipeline = a.zone === 'PIPELINE';
   const canWorkProspect = role === 'BDR' || isLeadership(role);
   const canAeAct = (role === 'AE' && isMyAccount) || isLeadership(role);
+  // In the pipeline the AE can add people they meet too (same LinkedIn-first form as the BDR).
+  const canAddStakeholder = canWorkProspect || (role === 'AE' && inPipeline);
   // Backend allows the assigned AE, leadership, or the BDR who booked the meeting.
   const canReschedule = canAeAct || (role === 'BDR' && isMyAccount);
   const reschedule = (m: MeetingRow) => setRescheduleFor({ id: m.id, level: m.level, accountId: a.id, accountName: a.name, scheduledStart: m.scheduledStart, meetingLink: m.meetingLink });
@@ -106,7 +108,7 @@ export default function AccountDetailPage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {canWorkProspect && <Button icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setDialog('stakeholder')}>Stakeholder</Button>}
+            {canAddStakeholder && <Button icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setDialog('stakeholder')}>Stakeholder</Button>}
             <Button icon={<StickyNote className="h-3.5 w-3.5" />} onClick={() => setDialog('activity')}>Log activity</Button>
             {canWorkProspect && !inPipeline && a.status === 'ACTIVE' && <Button variant="primary" icon={<ClipboardCheck className="h-3.5 w-3.5" />} onClick={() => setDialog('sql')}>Submit SQL</Button>}
             {canAeAct && inPipeline && a.status === 'ACTIVE' && <Button icon={<CalendarPlus className="h-3.5 w-3.5" />} onClick={() => setDialog('book')}>Book meeting</Button>}
@@ -181,7 +183,7 @@ export default function AccountDetailPage() {
 
           <Card>
             <CardHeader title={`Stakeholders · ${stakeholders.length}`} subtitle="Grouped by function, most senior first."
-              action={canWorkProspect && <Button size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setDialog('stakeholder')}>Add</Button>} />
+              action={canAddStakeholder && <Button size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setDialog('stakeholder')}>Add</Button>} />
             {stakeholders.length === 0 ? (
               <Empty icon={<Users className="h-5 w-5" />} title="No stakeholders yet" body="Add the CFO, HR head or payroll lead to start calling." />
             ) : (
