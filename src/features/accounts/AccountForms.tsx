@@ -114,6 +114,14 @@ const newDraft = (): Draft => ({ key: ++draftKey, liUrl: '', li: null, fullName:
 /** A draft the BDR started (pasted a link) — it must be read from LinkedIn and have a name before saving. */
 const started = (d: Draft) => !!d.liUrl.trim();
 const draftReady = (d: Draft) => !!d.li && !!d.fullName.trim();
+
+/** Someone already on the account with the same LinkedIn profile (or, once read, the same name) — don't add them twice. */
+function duplicateOf(d: Draft, existing: { firstName: string; lastName?: string; linkedinUrl?: string }[] = []) {
+  const slug = profileSlug(d.liUrl);
+  const nm = (d.li?.fullName ?? '').trim().toLowerCase();
+  return existing.find((x) => (slug && x.linkedinUrl && profileSlug(x.linkedinUrl) === slug)
+    || (nm && `${x.firstName}${x.lastName ? ` ${x.lastName}` : ''}`.trim().toLowerCase() === nm)) ?? null;
+}
 const draftBody = (d: Draft, extra: Record<string, unknown> = {}) => ({
   fullName: d.fullName.trim(), designation: d.designation.trim() || null, department: d.department || null,
   emails: d.emails.map((e) => e.trim()).filter(Boolean), phones: d.phones.map((p) => p.trim()).filter(Boolean),
@@ -134,9 +142,11 @@ function useDesignations(enabled = true) {
  * The stakeholder form, LinkedIn first: paste their link, upload their saved experience page, then name and
  * designation fill in. The BDR can change them; what LinkedIn said is shown under each field.
  */
-function StakeholderDraft({ d, onChange, onRemove, companyName, designations, index }: {
+function StakeholderDraft({ d, onChange, onRemove, companyName, designations, index, existing }: {
   d: Draft; onChange: (d: Draft) => void; onRemove?: () => void; companyName?: string; designations?: DesignationOption[]; index?: number;
+  existing?: { firstName: string; lastName?: string; linkedinUrl?: string }[];
 }) {
+  const dup = duplicateOf(d, existing);
   const t = useT();
   const set = (patch: Partial<Draft>) => onChange({ ...d, ...patch });
   const onLi = (data: LinkedInData | null) => {
@@ -156,6 +166,11 @@ function StakeholderDraft({ d, onChange, onRemove, companyName, designations, in
       )}
       <LinkedInPicker kind="PROFILE" url={d.liUrl} onUrl={(u) => set({ liUrl: u })} data={d.li} onData={onLi} required />
       {companyOff && <FromLinkedIn value={`works at ${d.li!.company}, not ${companyName}`} differs />}
+      {dup && (
+        <p className="flex items-center gap-1.5 rounded-xl bg-danger-soft px-3 py-2 text-xs font-medium text-danger">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />{dup.firstName} {dup.lastName ?? ''} is already added here, so there’s no need to add them again.
+        </p>
+      )}
       {d.li && (
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('stakeholder.fullName')} required>
@@ -223,7 +238,7 @@ export function AddAccountModal({ open, onClose }: { open: boolean; onClose: () 
   const showForm = !!li || manual;
   const toAdd = drafts.filter(started);
   const leadOk = showForm && !!f.name.trim() && (!liUrl.trim() || !!companySlug(liUrl));
-  const draftsOk = toAdd.every(draftReady);
+  const draftsOk = toAdd.every((d, i) => draftReady(d) && !duplicateOf(d, toAdd.slice(0, i).map((x) => ({ firstName: x.fullName, linkedinUrl: x.liUrl }))));
 
   const save = useAction(async () => {
     const r = await api.post<Resolution>('/api/accounts', {
@@ -342,6 +357,7 @@ export function AddAccountModal({ open, onClose }: { open: boolean; onClose: () 
       <div className={cn('space-y-3', tab !== 'stakeholders' && 'hidden')}>
         {drafts.map((d, i) => (
           <StakeholderDraft key={d.key} d={d} index={i} companyName={f.name || li?.name || undefined} designations={designations.data}
+            existing={drafts.slice(0, i).filter(started).map((x) => ({ firstName: x.fullName, linkedinUrl: x.liUrl }))}
             onChange={(nd) => setDrafts((cur) => cur.map((x) => (x.key === d.key ? nd : x)))}
             onRemove={drafts.length > 1 || started(d) ? () => setDrafts((cur) => { const rest = cur.filter((x) => x.key !== d.key); return rest.length ? rest : [newDraft()]; }) : undefined} />
         ))}
@@ -368,9 +384,9 @@ export function AddStakeholderModal({ open, onClose, accountId, accountName, sta
 
   return (
     <Modal open={open} onClose={onClose} width="max-w-xl" title={t('stakeholder.add')} subtitle="Paste their LinkedIn link and upload their saved experience page. The details fill in from it."
-      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={!draftReady(d)} loading={save.isPending} onClick={() => save.mutate(undefined)}>{t('stakeholder.add')}</Button></>}>
+      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={!draftReady(d) || !!duplicateOf(d, stakeholders)} loading={save.isPending} onClick={() => save.mutate(undefined)}>{t('stakeholder.add')}</Button></>}>
       <div className="space-y-3">
-        <StakeholderDraft d={d} onChange={setD} companyName={accountName} designations={designations.data} />
+        <StakeholderDraft d={d} onChange={setD} companyName={accountName} designations={designations.data} existing={stakeholders} />
         {d.li && (
           <>
             {stakeholders.length > 0 && (
