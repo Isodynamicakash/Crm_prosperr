@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft, Ban, Building2, CalendarClock, CalendarPlus, CheckCircle2, ClipboardCheck, ExternalLink, Linkedin, Mail, MessageSquare, MoreHorizontal,
-  Pencil, Phone, PhoneCall, PhoneOff, Plus, RotateCcw, ShieldAlert, Star, StickyNote, Undo2, UserCog, Users, Video, XCircle,
+  Pencil, Phone, PhoneCall, PhoneOff, Plus, RotateCcw, ShieldAlert, Star, StickyNote, Undo2, Trash2, UserCog, Users, Video, XCircle,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { isLeadership, useAuth } from '@/lib/auth';
@@ -303,11 +303,15 @@ function StakeholderRow({ s, onCall, highlight, accountId, accountName, li }: { 
   const diffs = stakeholderDiffs(s, accountName, li);
   const [menu, setMenu] = useState(false);
   const [dnc, setDnc] = useState(false);
+  const [del, setDel] = useState(false);
   const [edit, setEdit] = useState(false);
   const phone = s.phones.find((p) => p.primary && p.valid) ?? s.phones.find((p) => p.valid);
   const email = s.emails.find((e) => e.primary) ?? s.emails[0];
   const invalidate = [['account', accountId]];
   const markInvalid = useAction((phoneId: string) => api.post(`/api/phones/${phoneId}/invalid`), { success: 'Number marked invalid', invalidate });
+  const remove = useAction(() => api.del(`/api/stakeholders/${s.id}`), {
+    success: `${s.firstName} deleted`, invalidate: [['account', accountId], ['stakeholders', accountId], ['my-day'], ['tasks']], onSuccess: () => setDel(false),
+  });
   const setDncAction = useAction(() => api.post(`/api/stakeholders/${s.id}/do-not-contact`, { reason: 'Asked not to be contacted' }), { success: 'Marked do-not-contact', invalidate, onSuccess: () => setDnc(false) });
 
   return (
@@ -365,6 +369,9 @@ function StakeholderRow({ s, onCall, highlight, accountId, accountName, li }: { 
                       <Ban className="h-3.5 w-3.5" />Do not contact
                     </button>
                   )}
+                  <button onClick={() => { setMenu(false); setDel(true); }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-danger hover:bg-danger-soft">
+                    <Trash2 className="h-3.5 w-3.5" />Delete stakeholder
+                  </button>
                 </div>
               </>
             )}
@@ -374,6 +381,9 @@ function StakeholderRow({ s, onCall, highlight, accountId, accountName, li }: { 
       <EditStakeholderModal open={edit} onClose={() => setEdit(false)} accountId={accountId} stakeholder={s} />
       <Confirm open={dnc} onClose={() => setDnc(false)} onConfirm={() => setDncAction.mutate(undefined)} loading={setDncAction.isPending} danger confirmLabel="Mark do-not-contact"
         title={`Stop contacting ${s.firstName}?`} body="This person is excluded from calling lists. This is kept for privacy compliance." />
+      <Confirm open={del} onClose={() => setDel(false)} onConfirm={() => remove.mutate(undefined)} loading={remove.isPending} danger confirmLabel="Delete"
+        title={`Delete ${fullName(s.firstName, s.lastName)}?`}
+        body="Use this for someone added by mistake. Their calls and notes stay on the account without their name, and their open tasks are cancelled. This can't be undone." />
     </div>
   );
 }
