@@ -209,8 +209,8 @@ export default function AccountDetailPage() {
           <Card className="p-4">
             <p className="mb-3 text-[13px] font-semibold">Owners</p>
             <div className="space-y-2.5">
-              <OwnerRow label="AE" name={ae?.name} />
-              {bdrs.length ? bdrs.map((b) => <OwnerRow key={b.id} label={humanize(b.role)} name={b.name} />) : <OwnerRow label="BDR" />}
+              <OwnerRow label="AE" name={ae?.name} inactive={ae?.active === false} />
+              {bdrs.length ? bdrs.map((b) => <OwnerRow key={b.id} label={humanize(b.role)} name={b.name} inactive={b.active === false} />) : <OwnerRow label="BDR" />}
             </div>
           </Card>
 
@@ -222,7 +222,7 @@ export default function AccountDetailPage() {
                 {data.workedBy!.map((w) => (
                   <li key={w.userId} className="flex items-center gap-2.5 text-[13px]">
                     <Avatar name={w.name} />
-                    <span className="min-w-0 flex-1"><span className="font-semibold">{w.me ? 'You' : w.name}</span> <span className="text-ink-muted">· {humanize(w.role)}</span>
+                    <span className="min-w-0 flex-1"><span className="font-semibold">{w.me ? 'You' : w.name}</span> <span className="text-ink-muted">· {humanize(w.role)}</span>{w.active === false && <> <Badge tone="danger">Inactive</Badge></>}
                       <span className="block text-xs text-ink-muted">{Number(w.calls)} call{Number(w.calls) === 1 ? '' : 's'} · {Number(w.touches)} touch{Number(w.touches) === 1 ? '' : 'es'} · last {relTime(w.lastAt)}</span></span>
                   </li>
                 ))}
@@ -289,11 +289,13 @@ export default function AccountDetailPage() {
   );
 }
 
-function OwnerRow({ label, name }: { label: string; name?: string }) {
+/** One owner of the account; people who have left (deactivated) get an Inactive tag. */
+function OwnerRow({ label, name, inactive }: { label: string; name?: string; inactive?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5">
+    <div className={cn('flex items-center gap-2.5', inactive && 'opacity-75')}>
       {name ? <Avatar name={name} /> : <span className="h-6 w-6 rounded-full border border-dashed border-line" />}
-      <span className="flex-1 text-[13px]">{name ?? <span className="text-ink-muted">Not assigned</span>}</span>
+      <span className="flex flex-1 items-center gap-1.5 text-[13px]">{name ?? <span className="text-ink-muted">Not assigned</span>}
+        {inactive && <Badge tone="danger">Inactive</Badge>}</span>
       <span className="text-2xs text-ink-muted">{label}</span>
     </div>
   );
@@ -488,20 +490,34 @@ function LogActivityModal({ open, onClose, accountId, stakeholders }: { open: bo
 }
 /** AE hands a deal at L1 or before back to the BDR: rescheduled L1, not really an SQL. Not possible from L2 on. */
 const RETURN_REASONS = ['L1 rescheduled', 'Not an SQL', 'No-show at L1', 'Wrong stakeholder'];
-function ReturnToBdrModal({ open, onClose, accountId, bdrName, leaveAfter }: { open: boolean; onClose: () => void; accountId: string; bdrName?: string; leaveAfter: boolean }) {
+interface ReturnTarget { id: string; name: string; sourcer: boolean | null }
+
+function ReturnToBdrModal({ open, onClose, accountId, leaveAfter }: { open: boolean; onClose: () => void; accountId: string; bdrName?: string; leaveAfter: boolean }) {
   const navigate = useNavigate();
   const [reason, setReason] = useState('');
+  const [bdrId, setBdrId] = useState('');
+  const options = useQuery({ queryKey: ['return-to-bdr', accountId], queryFn: () => api.get<ReturnTarget[]>(`/api/accounts/${accountId}/return-to-bdr/options`), enabled: open });
   useEffect(() => { if (open) setReason(''); }, [open]);
-  const go = useAction(() => api.post(`/api/accounts/${accountId}/return-to-bdr`, { reason: reason.trim() }), {
-    success: `Sent back to ${bdrName ?? 'the BDR'}`,
+  // default: the BDR who sourced it, if they're still active; otherwise the AE picks
+  useEffect(() => { if (open && options.data) setBdrId(options.data.find((o) => o.sourcer)?.id ?? ''); }, [open, options.data]);
+  const chosen = options.data?.find((o) => o.id === bdrId);
+  const sourcerGone = !!options.data && !options.data.some((o) => o.sourcer);
+  const go = useAction(() => api.post(`/api/accounts/${accountId}/return-to-bdr`, { reason: reason.trim(), bdrId: bdrId || null }), {
+    success: `Sent back to ${chosen?.name ?? 'the BDR'}`,
     invalidate: [['account'], ['accounts'], ['sql'], ['pipeline'], ['dashboard'], ['tasks']],
     onSuccess: () => { onClose(); if (leaveAfter) navigate('/pipeline'); },
   });
   return (
     <Modal open={open} onClose={onClose} title="Send back to BDR" width="max-w-md"
-      subtitle={`${bdrName ?? 'The BDR'} gets the account back to rebook the L1, resubmit the SQL, or move it to inactive.`}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!reason.trim()} loading={go.isPending} onClick={() => go.mutate(undefined)}>Send back</Button></>}>
+      subtitle="The BDR you pick gets the account back to rebook the L1, resubmit the SQL, or move it to inactive."
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!reason.trim() || !bdrId} loading={go.isPending} onClick={() => go.mutate(undefined)}>Send back{chosen ? ` to ${chosen.name}` : ''}</Button></>}>
       <div className="space-y-3">
+        <Field label="Send to" required hint={sourcerGone ? 'The BDR who sourced this is no longer active, so pick another BDR.' : 'The BDR who sourced it is picked; you can send it to any active BDR.'}>
+          <Select value={bdrId} onChange={(e) => setBdrId(e.target.value)}>
+            <option value="">{options.isLoading ? 'Loading BDRs…' : 'Choose a BDR…'}</option>
+            {options.data?.map((o) => <option key={o.id} value={o.id}>{o.name}{o.sourcer ? ' · sourced this account' : ''}</option>)}
+          </Select>
+        </Field>
         <div className="flex flex-wrap gap-1.5">
           {RETURN_REASONS.map((r) => (
             <button key={r} type="button" onClick={() => setReason(r)}
