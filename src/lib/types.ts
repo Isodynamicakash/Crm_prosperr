@@ -75,8 +75,8 @@ export interface OpportunitySummary {
 
 export interface AccountPage {
   account: AccountView;
-  owners: { role: string; id: string; name: string }[];
-  workedBy?: { userId: string; name: string; role: string; me: boolean; calls: number; touches: number; lastAt: string }[];
+  owners: { role: string; id: string; name: string; active?: boolean }[];
+  workedBy?: { userId: string; name: string; role: string; me: boolean; active?: boolean; calls: number; touches: number; lastAt: string }[];
   stakeholdersByDepartment: Partial<Record<Department, StakeholderView[]>>;
   meetings: MeetingRow[];
   opportunity: OpportunitySummary | null;
