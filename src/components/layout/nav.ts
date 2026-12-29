@@ -18,7 +18,7 @@ export const NAV: NavItem[] = [
   { to: '/pipeline', label: 'Pipeline', icon: KanbanSquare, roles: ['AE', 'MANAGER', 'ADMIN'], group: 'main', shortcut: 'p' },
   { to: '/sql', label: 'SQLs', icon: ClipboardCheck, roles: ['BDR', 'MANAGER'], group: 'main', shortcut: 's' },
   { to: '/tasks', label: 'Tasks', icon: CheckSquare, roles: ['BDR', 'AE', 'MANAGER', 'ADMIN'], group: 'main', shortcut: 't' },
-  { to: '/email-logs', label: 'Email logs', icon: MailCheck, roles: ['BDR', 'AE', 'MANAGER', 'ADMIN'], group: 'main', shortcut: 'e' },
+  { to: '/email-logs', label: 'Logs', icon: MailCheck, roles: ['BDR', 'AE', 'MANAGER', 'ADMIN'], group: 'main', shortcut: 'e' },
   { to: '/metrics', label: 'Metrics', icon: Gauge, roles: ['MANAGER', 'ADMIN'], group: 'workspace' },
   { to: '/reports', label: 'Reports', icon: BarChart3, roles: ['MANAGER', 'ADMIN'], group: 'workspace', shortcut: 'r' },
   { to: '/team', label: 'Team', icon: Users, roles: ['MANAGER', 'ADMIN'], group: 'workspace' },
