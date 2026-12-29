@@ -27,21 +27,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setUser(null);
     setNeedsRole(false);
-    try { sessionStorage.removeItem(PICKED); } catch { /* private mode */ }
+    forget();
     qc.clear();
   }, [qc]);
 
   useEffect(() => {
     setUnauthorizedHandler(signOut);
     if (!getToken()) { setLoading(false); return; }
-    api.get<UserView>('/api/auth/me').then((u) => { setUser(u); setNeedsRole(multi(u) && !picked()); })
+    api.get<UserView>('/api/auth/me').then((u) => { setUser(u); setNeedsRole(multi(u) && !picked(u)); })
       .catch(() => setToken(null)).finally(() => setLoading(false));
   }, [signOut]);
 
   // a fresh sign-in: people with several roles choose which one to work as
   const accept = (t: Token) => {
     setToken(t.accessToken); setUser(t.user);
-    try { sessionStorage.removeItem(PICKED); } catch { /* private mode */ }
+    forget();
     setNeedsRole(multi(t.user));
   };
 
@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const t = await api.post<Token>('/api/auth/switch-role', { role });
       qc.clear();                                   // everything cached belongs to the old role
       setToken(t.accessToken); setUser(t.user); setNeedsRole(false);
-      try { sessionStorage.setItem(PICKED, '1'); } catch { /* private mode */ }
+      remember(t.user);
     },
     is: (...roles) => !!user && roles.includes(user.role),
   }), [user, loading, signOut, needsRole, qc]);
@@ -75,6 +75,13 @@ export const isLeadership = (r?: Role) => r === 'MANAGER' || r === 'ADMIN';
 /** Does this person hold the role, as main or extra role? (for AE / BDR pickers) */
 export const hasRole = (u: Pick<UserView, 'role' | 'roles'> | null | undefined, r: Role) => !!u && (u.role === r || !!u.roles?.includes(r));
 
+/**
+ * Someone with several roles (e.g. AE + Admin) picks one at every sign-in. The pick is remembered with the set of roles
+ * it was made for, so if an admin later gives them another role (or takes one away), they're asked again.
+ */
 const PICKED = 'crm.rolePicked';
 const multi = (u: UserView) => (u.roles?.length ?? 1) > 1;
-const picked = () => { try { return sessionStorage.getItem(PICKED) === '1'; } catch { return false; } };
+const signature = (u: UserView) => `${u.id}:${[...(u.roles ?? [u.role])].sort().join(',')}`;
+const picked = (u: UserView) => { try { return localStorage.getItem(PICKED) === signature(u); } catch { return false; } };
+const remember = (u: UserView) => { try { localStorage.setItem(PICKED, signature(u)); } catch { /* private mode */ } };
+const forget = () => { try { localStorage.removeItem(PICKED); sessionStorage.removeItem(PICKED); } catch { /* private mode */ } };
