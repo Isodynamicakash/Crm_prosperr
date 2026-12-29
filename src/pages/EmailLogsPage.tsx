@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Building2, ChevronDown, ChevronRight, Mail, MailCheck, Search, Trash2, X } from 'lucide-react';
+import { Building2, ChevronDown, ChevronRight, Mail, MailCheck, PhoneCall, Search, Trash2, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { hasRole, isLeadership, useAuth } from '@/lib/auth';
 import { useAction, useDebounced } from '@/lib/hooks';
@@ -11,6 +11,7 @@ import { fmtDateTime, relTime } from '@/lib/format';
 import { Avatar, Badge, Button, Card, Empty, EntityTile, Input, PageHeader, Segmented, Select, SkeletonRows } from '@/components/ui/ui';
 import { Confirm } from '@/components/ui/overlay';
 import { viaLabel, type EmailLogRow } from '@/features/outreach/EmailComposer';
+import { CallLogs } from '@/features/outreach/CallLogs';
 
 type Mode = 'account' | 'all';
 
@@ -23,6 +24,8 @@ export default function EmailLogsPage() {
   const leader = isLeadership(user?.role);
   const users = useUsers(leader);
   const [params, setParams] = useSearchParams();
+  const kind = params.get('kind') === 'calls' ? 'calls' : 'emails';
+  const setKind = (k: 'emails' | 'calls') => { const next = new URLSearchParams(); if (k === 'calls') next.set('kind', 'calls'); setParams(next, { replace: true }); };
   const accountId = params.get('accountId') ?? '';
   const stakeholderId = params.get('stakeholderId') ?? '';
   const setParam = (k: string, v: string) => {
@@ -43,6 +46,8 @@ export default function EmailLogsPage() {
   const { data, isLoading } = useQuery({
     queryKey: ['email-logs', 'page', owner, from, to, dq],
     queryFn: () => api.get<EmailLogRow[]>('/api/email-logs', { ownerId: owner || undefined, from: from || undefined, to: to || undefined, q: dq || undefined }),
+
+    enabled: kind === 'emails',
   });
   const all = data ?? [];
 
@@ -66,10 +71,23 @@ export default function EmailLogsPage() {
   const filtered = !!(accountId || stakeholderId || q || owner || from || to || source !== 'ALL');
   const clear = () => { setQ(''); setOwner(''); setFrom(''); setTo(''); setSource('ALL'); setParams(new URLSearchParams(), { replace: true }); };
 
+  const tabs = <Segmented value={kind} onChange={setKind} options={[{ value: 'emails', label: 'Emails' }, { value: 'calls', label: 'Calls' }]} />;
+  if (kind === 'calls') {
+    return (
+      <div>
+        <PageHeader eyebrow="Outreach" title="Logs" icon={<PhoneCall />}
+          subtitle={leader ? 'Every call logged on stakeholders, by account and person, in the order it happened.' : 'Every call you logged, by account and stakeholder, in the order it happened.'} />
+        <div className="mb-4">{tabs}</div>
+        <CallLogs />
+      </div>
+    );
+  }
+
   return (
     <div>
-      <PageHeader eyebrow="Outreach" title="Email logs" icon={<MailCheck />} stats={stats}
+      <PageHeader eyebrow="Outreach" title="Logs" icon={<MailCheck />} stats={stats}
         subtitle={leader ? 'Every mail sent to stakeholders, by account and person, in the order it went out.' : 'Every mail you sent, by account and stakeholder, in the order it went out.'} />
+      <div className="mb-4">{tabs}</div>
 
       <Card className="mb-4 p-3">
         <div className="flex flex-wrap items-center gap-2">
