@@ -11,6 +11,8 @@
 export interface CompanyData {
   kind: 'COMPANY';
   slug: string;
+  /** The link pasted didn't match the uploaded page, so it was replaced with the page's own link. */
+  linkChanged?: boolean;
   name: string | null;
   website: string | null;
   employeeRange: { start: number | null; end: number | null } | null;
@@ -98,26 +100,104 @@ export function readJobs(lines: string[]): Job[] {
   return jobs;
 }
 
-/** The company record whose slug matches the link, from LinkedIn's embedded data blocks. */
-export function readCompany(blocks: unknown[], slug: string): CompanyData | null {
-  let hit: Record<string, unknown> | null = null;
+/**
+ * The company a saved company page is about, from LinkedIn's embedded data blocks.
+ *
+ * The page also carries "similar pages" (other companies), so we don't trust any record with a matching name. The page's
+ * own company is the one its tab links point at (/company/<slug>/about, /posts …) or, failing that, the company id that
+ * appears most often in the file. The link the BDR pasted may use the company's number, an old name, or be for another
+ * company; `linkMatches` says whether it agrees with the page.
+ */
+export function readCompany(blocks: unknown[], slug: string, raw = ''): (CompanyData & { linkMatches: boolean }) | null {
+  type Rec = Record<string, unknown>;
+  const recs: Rec[] = [];
   const walk = (o: unknown) => {
-    if (hit || !o || typeof o !== 'object') return;
+    if (!o || typeof o !== 'object') return;
     if (Array.isArray(o)) { o.forEach(walk); return; }
-    const r = o as Record<string, unknown>;
-    if (typeof r.universalName === 'string' && r.universalName.toLowerCase() === slug && r.employeeCountRange && typeof r.employeeCountRange === 'object') { hit = r; return; }
+    const r = o as Rec;
+    if (typeof r.universalName === 'string' && (typeof r.entityUrn !== 'string' || /company/i.test(r.entityUrn))) recs.push(r);
     Object.values(r).forEach(walk);
   };
   blocks.forEach(walk);
-  if (!hit) return null;
-  const h = hit as Record<string, unknown>;
-  const range = h.employeeCountRange as { start?: number | null; end?: number | null };
+  if (!recs.length) return null;
+
+  const idOf = (r: Rec) => (typeof r.entityUrn === 'string' ? /(\d+)$/.exec(r.entityUrn)?.[1] ?? null : null);
+  const nameOf = (r: Rec) => (r.universalName as string).toLowerCase();
+
+  // The page's own company: most-linked tab slug, else most frequent company id in the file.
+  const count = (re: RegExp) => {
+    const n = new Map<string, number>();
+    for (const m of raw.matchAll(re)) { const k = decodeURIComponent(m[1]).toLowerCase(); n.set(k, (n.get(k) ?? 0) + 1); }
+    return [...n.entries()].sort((x, y) => y[1] - x[1]);
+  };
+  const tabs = count(/\/company\/([^/"'?#\s&]+)\/(?:about|posts|jobs|people|life|insights|videos|events)\b/gi);
+  const ids = count(/urn:li:fsd_company:(\d+)/g);
+  let own: Rec[] = [];
+  for (const [t] of tabs) { own = recs.filter((r) => nameOf(r) === t); if (own.length) break; }
+  if (!own.length) for (const [id] of ids) { own = recs.filter((r) => idOf(r) === id); if (own.length) break; }
+  if (!own.length) own = recs.filter((r) => nameOf(r) === slug || idOf(r) === slug);   // no clues in the file: go by the link
+  if (!own.length) return null;
+
+  // One company can be split over several records; take each field from whichever record has it.
+  const pick = <T,>(f: (r: Rec) => T | null | undefined) => own.map(f).find((v) => v != null) ?? null;
+  const range = pick((r) => (r.employeeCountRange && typeof r.employeeCountRange === 'object' ? r.employeeCountRange as { start?: number | null; end?: number | null } : null));
+  const realSlug = nameOf(own[0]);
   return {
-    kind: 'COMPANY', slug,
-    name: typeof h.name === 'string' ? h.name : null,
-    website: typeof h.websiteUrl === 'string' ? h.websiteUrl : null,
-    employeeRange: { start: range.start ?? null, end: range.end ?? null },
-    employeesOnLinkedIn: typeof h.employeeCount === 'number' ? h.employeeCount : null,
+    kind: 'COMPANY', slug: realSlug,
+    name: pick((r) => (typeof r.name === 'string' ? r.name : null)),
+    website: pick((r) => (typeof r.websiteUrl === 'string' ? r.websiteUrl : null)),
+    employeeRange: range ? { start: range.start ?? null, end: range.end ?? null } : null,
+    employeesOnLinkedIn: pick((r) => (typeof r.employeeCount === 'number' ? r.employeeCount : null)),
+    linkMatches: own.some((r) => nameOf(r) === slug || idOf(r) === slug),
+  };
+}
+
+/** "5K-10K" -> 5000, "10,001+" -> 10001, "1.5M" -> 1500000 */
+const num = (t: string) => {
+  const m = /^([\d.,]+)\s*([KM])?/i.exec(t.trim());
+  if (!m) return null;
+  const n = Number(m[1].replace(/,/g, ''));
+  return Number.isFinite(n) ? Math.round(n * (m[2]?.toUpperCase() === 'M' ? 1e6 : m[2] ? 1e3 : 1)) : null;
+};
+const EMPLOYEES = /^([\d.,]+\s*[KM]?)\s*(?:[-–]\s*([\d.,]+\s*[KM]?))?\s*(\+)?\s+employees?$/i;
+
+/** The page's own company slug, from the links to its tabs (/company/<slug>/about, /jobs …). */
+export function ownCompanySlug(raw: string): string | null {
+  const n = new Map<string, number>();
+  for (const m of raw.matchAll(/\/company\/([^/"'?#\s&\\]+)\/(?:about|posts|jobs|people|life|insights|videos|events)\b/gi)) {
+    let k = m[1]; try { k = decodeURIComponent(k); } catch { /* keep as is */ }
+    k = k.toLowerCase(); n.set(k, (n.get(k) ?? 0) + 1);
+  }
+  return [...n.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
+}
+
+/**
+ * LinkedIn's newer company pages carry no embedded data, only what's on screen. The header reads
+ * "Apexon · IT Services · Santa Clara · 496K followers · 5K-10K employees", and "Visit website" links through
+ * linkedin.com/safety/go/?url=<the site>.
+ */
+export function readCompanyText(lines: string[], raw: string, slug: string, title: string): (CompanyData & { linkMatches: boolean }) | null {
+  const own = ownCompanySlug(raw);
+  const name = title.replace(/^\(\d+\)\s*/, '').replace(/\s*\|\s*LinkedIn\s*$/i, '')
+    .replace(/:\s*(Home|About|Posts|Jobs|People|Life|Insights|Overview|Videos|Events)\s*$/i, '').trim() || null;
+  const sizeLine = lines.slice(0, 120).find((l) => EMPLOYEES.test(l));
+  let employeeRange: CompanyData['employeeRange'] = null;
+  if (sizeLine) {
+    const m = EMPLOYEES.exec(sizeLine)!;
+    employeeRange = { start: num(m[1]), end: m[2] ? num(m[2]) : null };
+    if (!m[2] && !m[3]) employeeRange.end = employeeRange.start;   // "8 employees"
+  }
+  let website: string | null = null;
+  const visit = raw.indexOf('Visit website');
+  if (visit > 0) {
+    const before = raw.slice(Math.max(0, visit - 6000), visit);
+    const go = [...before.matchAll(/safety\/go\/?\?url=([^&"\\]+)/g)].pop();
+    if (go) { try { website = decodeURIComponent(go[1]); } catch { website = null; } }
+  }
+  if (!name && !employeeRange && !own) return null;
+  return {
+    kind: 'COMPANY', slug: own ?? slug, name, website, employeeRange, employeesOnLinkedIn: null,
+    linkMatches: !own || own === slug,
   };
 }
 
@@ -135,9 +215,11 @@ export async function readLinkedInFile(file: File, url: string, kind: 'COMPANY' 
     if (!slug) throw new LinkedInFileError('Paste the company link first, like linkedin.com/company/acme');
     const blocks: unknown[] = [];
     doc.querySelectorAll('code').forEach((c) => { try { blocks.push(JSON.parse(c.textContent ?? '')); } catch { /* not data */ } });
-    const data = readCompany(blocks, slug);
-    if (!data) throw new LinkedInFileError(`This file isn't the page for "${slug}". Open the link above, save that page and upload it.`);
-    return data;
+    const found = readCompany(blocks, slug, raw) ?? readCompanyText(visibleLines(doc), raw, slug, doc.title || '');
+    if (!found) throw new LinkedInFileError('Couldn’t find the company in this file. Open the company’s LinkedIn page, wait for it to load fully, save it with Ctrl+S and upload it again.');
+    const { linkMatches, ...data } = found;
+    // The page is the truth: if the pasted link used the company's number or an old name, LinkedInPicker switches it.
+    return { ...data, linkChanged: !linkMatches };
   }
 
   const slug = profileSlug(url);
