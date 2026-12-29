@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { usePicklist } from '@/lib/queries';
 import { cn } from '@/lib/cn';
-import { fmtDateTime, humanize, isPastLocal, localToInstant, nowLocalInput } from '@/lib/format';
+import { fmtDateTime, humanize, isPastLocal, localToInstant } from '@/lib/format';
 import type { AccountView, CapacityRow, StakeholderView } from '@/lib/types';
 import { Modal } from '@/components/ui/overlay';
 import { Badge, Button, Checkbox, Field, Input, Select, Textarea } from '@/components/ui/ui';
@@ -73,15 +73,15 @@ export function SubmitSqlModal({ open, onClose, accountId, accountName, stakehol
 
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
   const named = (s: StakeholderView) => `${s.firstName} ${s.lastName ?? ''} · ${s.designation ?? '—'}${s.level ? ` (L${s.level})` : ''}`;
-  const canGo = !!f.qualifyingStakeholderId && !!f.start && !isPastLocal(f.start);
+  const canGo = !!f.qualifyingStakeholderId && !!f.start;
 
   return (
     <Modal open={open} onClose={onClose} width="max-w-2xl" title={step === 'l1' ? `Book L1 meeting · ${accountName}` : `Submit SQL · ${accountName}`}
       subtitle={step === 'l1' ? 'Step 1 of 2 · when, how long, and who attends' : 'Step 2 of 2 · who qualified it, and anything your manager should know'}
       footer={step === 'l1' ? <>
-        <span className="mr-auto text-xs text-ink-muted">{!f.start ? 'Step 1 of 2 · pick the L1 date and time' : isPastLocal(f.start) ? 'That time is in the past' : 'Step 1 of 2 · next, the SQL details'}</span>
+        <span className="mr-auto text-xs text-ink-muted">{!f.start ? 'Step 1 of 2 · pick the L1 date and time' : isPastLocal(f.start) ? 'Logging an L1 that already happened' : 'Step 1 of 2 · next, the SQL details'}</span>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={!f.start || isPastLocal(f.start)} onClick={() => setStep('sql')}>Next: SQL details <ArrowRight className="h-3.5 w-3.5" /></Button>
+        <Button variant="primary" disabled={!f.start} onClick={() => setStep('sql')}>Next: SQL details <ArrowRight className="h-3.5 w-3.5" /></Button>
       </> : <>
         {!f.qualifyingStakeholderId && <span className="mr-auto text-xs text-ink-muted">Pick the qualifying stakeholder</span>}
         <Button onClick={() => setStep('l1')}><ArrowLeft className="h-3.5 w-3.5" /> Back to L1</Button>
@@ -93,7 +93,7 @@ export function SubmitSqlModal({ open, onClose, accountId, accountName, stakehol
           <section>
             <p className="mb-2 text-[13px] font-semibold">L1 meeting</p>
             <div className="grid grid-cols-3 gap-3">
-              <Field label="Date & time (IST)" required className="col-span-2" error={isPastLocal(f.start) ? 'This time is in the past. Pick a future date and time.' : undefined}><Input type="datetime-local" min={nowLocalInput()} value={f.start} onChange={set('start')} /></Field>
+              <Field label="Date & time (IST)" required className="col-span-2" hint={isPastLocal(f.start) ? 'This date is in the past. That’s fine if you’re logging an L1 that already happened.' : undefined}><Input type="datetime-local" value={f.start} onChange={set('start')} /></Field>
               {f.start && <div className="col-span-2"><BusyStrip local={f.start} durationMin={Number(f.durationMin)} userIds={[user?.id]} /></div>}
               <Field label="Duration">
                 <Select value={f.durationMin} onChange={set('durationMin')}>{[30, 45, 60].map((m) => <option key={m} value={m}>{m} min</option>)}</Select>
