@@ -25,7 +25,8 @@ interface Opp {
   expectedCloseDate?: string; version: number;
 }
 interface ChecklistRow { id: string; stage: string; code: string; label: string; exitStep: boolean; requiresAttachment: boolean; done: boolean; doneAt?: string; doneBy?: string; note?: string }
-interface OppDetail { opportunity: Opp; stagnationReasonRequired: boolean; checklist: ChecklistRow[]; blockedBy?: string | null; temperatureHistory: { from?: string; to: string; changedAt: string; changedBy: string }[] }
+interface Commercials { implementationCost?: number | null; costPerLicense?: number | null; rmCost?: number | null; upsellProducts?: 'REIMBURSEMENT' | 'PAYROLL' | 'BOTH' | null }
+interface OppDetail { opportunity: Opp; commercials?: Commercials; canEditCommercials?: boolean; stagnationReasonRequired: boolean; checklist: ChecklistRow[]; blockedBy?: string | null; temperatureHistory: { from?: string; to: string; changedAt: string; changedBy: string }[] }
 
 export function OpportunityPanel({ opportunityId, canEdit, aeName }: { opportunityId: string; canEdit: boolean; aeName?: string }) {
   const { data } = useQuery({ queryKey: ['opportunity', opportunityId], queryFn: () => api.get<OppDetail>(`/api/opportunities/${opportunityId}`) });
@@ -141,7 +142,11 @@ export function OpportunityPanel({ opportunityId, canEdit, aeName }: { opportuni
               ))}
             </div>
           </Field>
-          <Field label="Expected MRR (₹)"><Input type="number" disabled={!canEdit} value={f.expectedMrr ?? ''} onChange={(e) => setF({ ...f, expectedMrr: e.target.value ? Number(e.target.value) : undefined })} /></Field>
+          <Field label="Expected MRR (₹)" hint={data.commercials?.costPerLicense != null ? 'Cost per licence × licences' : undefined}>
+            <Input type="number" disabled={!canEdit || data.commercials?.costPerLicense != null}
+              value={data.commercials?.costPerLicense != null && f.licenseCount != null ? Math.round(Number(data.commercials.costPerLicense) * f.licenseCount * 100) / 100 : f.expectedMrr ?? ''}
+              onChange={(e) => setF({ ...f, expectedMrr: e.target.value ? Number(e.target.value) : undefined })} />
+          </Field>
           <Field label="Licenses"><Input type="number" disabled={!canEdit} value={f.licenseCount ?? ''} onChange={(e) => setF({ ...f, licenseCount: e.target.value ? Number(e.target.value) : undefined })} /></Field>
           <Field label="Expected close"><Input type="date" disabled={!canEdit} value={f.expectedCloseDate ?? ''} onChange={(e) => setF({ ...f, expectedCloseDate: e.target.value || undefined })} /></Field>
           <Field label="Next step" className="col-span-2 lg:col-span-3"><Input disabled={!canEdit} value={f.nextStep ?? ''} onChange={(e) => setF({ ...f, nextStep: e.target.value })} /></Field>
@@ -160,6 +165,8 @@ export function OpportunityPanel({ opportunityId, canEdit, aeName }: { opportuni
         {canEdit && dirty && (
           <div className="flex items-center justify-end gap-2 rounded-xl bg-brand-forest-50 px-3 py-2 ring-1 ring-brand-forest/20"><span className="mr-auto flex items-center gap-1.5 text-xs font-semibold text-brand-forest"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-mint" />Unsaved changes</span><Button size="sm" onClick={() => setF(o)}>Discard</Button><Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>Save changes</Button></div>
         )}
+
+        <DealCosts opportunityId={opportunityId} c={data.commercials ?? {}} canEdit={!!data.canEditCommercials} licenses={o.licenseCount} mrr={o.expectedMrr} aeName={aeName} />
 
         <Journey stage={o.stage} />
         {guide && (
@@ -259,6 +266,74 @@ function Journey({ stage }: { stage: LifecycleStage }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+const UPSELL: { value: NonNullable<Commercials['upsellProducts']>; label: string }[] = [
+  { value: 'REIMBURSEMENT', label: 'Reimbursement' }, { value: 'PAYROLL', label: 'Payroll' }, { value: 'BOTH', label: 'Reimbursement + Payroll' },
+];
+const inr = (n?: number | null) => (n == null ? '—' : `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`);
+const numOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
+
+/**
+ * Deal costs: implementation cost, cost per licence (sets expected MRR = cost × licences), RM cost and upsell products.
+ * Everyone sees them; only the AE the account is assigned to can change them.
+ */
+function DealCosts({ opportunityId, c, canEdit, licenses, mrr, aeName }: {
+  opportunityId: string; c: Commercials; canEdit: boolean; licenses?: number; mrr?: number; aeName?: string;
+}) {
+  const toForm = (x: Commercials) => ({
+    implementationCost: x.implementationCost != null ? String(x.implementationCost) : '', costPerLicense: x.costPerLicense != null ? String(x.costPerLicense) : '',
+    rmCost: x.rmCost != null ? String(x.rmCost) : '', upsellProducts: x.upsellProducts ?? '',
+  });
+  const [f, setF] = useState(() => toForm(c));
+  const server = JSON.stringify(toForm(c));
+  useEffect(() => { setF(toForm(c)); }, [server]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = JSON.stringify(f) !== server;
+  const bad = [f.implementationCost, f.costPerLicense, f.rmCost].some((v) => v.trim() !== '' && (Number.isNaN(Number(v)) || Number(v) < 0));
+  const save = useAction(() => api.put(`/api/opportunities/${opportunityId}/commercials`, {
+    implementationCost: numOrNull(f.implementationCost), costPerLicense: numOrNull(f.costPerLicense), rmCost: numOrNull(f.rmCost),
+    upsellProducts: f.upsellProducts || null,
+  }), { success: 'Deal costs saved', invalidate: [['opportunity', opportunityId], ['account'], ['accounts']] });
+
+  const cpl = numOrNull(f.costPerLicense);
+  const liveMrr = cpl != null && licenses != null ? Math.round(cpl * licenses * 100) / 100 : mrr ?? null;
+  const total = liveMrr != null || f.implementationCost || f.rmCost
+    ? (liveMrr ?? 0) * 12 + (numOrNull(f.implementationCost) ?? 0) + (numOrNull(f.rmCost) ?? 0) : null;
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+
+  return (
+    <div className="rounded-2xl border border-line p-3.5">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <p className="font-display text-[15px] font-medium">Deal costs</p>
+        {!canEdit && <span className="text-2xs text-ink-muted">Only {aeName ?? 'the assigned AE'} can change these</span>}
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Field label="Cost per licence (₹ / month)" hint={licenses != null ? `× ${licenses.toLocaleString('en-IN')} licences = ${inr(liveMrr)} MRR` : 'Add licences above to work out MRR'}>
+          <Input type="number" min={0} step="0.01" disabled={!canEdit} value={f.costPerLicense} onChange={set('costPerLicense')} />
+        </Field>
+        <Field label="Implementation cost (₹)"><Input type="number" min={0} step="0.01" disabled={!canEdit} value={f.implementationCost} onChange={set('implementationCost')} /></Field>
+        <Field label="RM cost (₹)" hint="Added to the total deal"><Input type="number" min={0} step="0.01" disabled={!canEdit} value={f.rmCost} onChange={set('rmCost')} /></Field>
+        <Field label="Upsell products">
+          <Select disabled={!canEdit} value={f.upsellProducts} onChange={set('upsellProducts')}>
+            <option value="">None</option>
+            {UPSELL.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
+          </Select>
+        </Field>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-canvas px-3 py-2 text-xs">
+        <span><span className="text-ink-muted">MRR</span> <b>{inr(liveMrr)}</b></span>
+        <span><span className="text-ink-muted">Total deal, first year</span> <b>{inr(total)}</b>
+          <span className="text-ink-muted"> = MRR × 12 + implementation + RM</span></span>
+      </div>
+      {canEdit && dirty && (
+        <div className="mt-3 flex items-center justify-end gap-2">
+          {bad && <span className="mr-auto text-xs text-danger">Amounts must be 0 or more</span>}
+          <Button size="sm" onClick={() => setF(toForm(c))}>Discard</Button>
+          <Button size="sm" variant="primary" disabled={bad} loading={save.isPending} onClick={() => save.mutate(undefined)}>Save deal costs</Button>
+        </div>
+      )}
+    </div>
   );
 }
 
