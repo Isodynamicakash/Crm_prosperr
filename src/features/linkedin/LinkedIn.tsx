@@ -137,7 +137,12 @@ export function LinkedInPicker({ kind, url, onUrl, data, onData, required }: {
   const pick = async (f?: File) => {
     if (!f) return;
     setBusy(true); setError(null);
-    try { onData(await readLinkedInFile(f, url, kind)); }
+    try {
+      const d = await readLinkedInFile(f, url, kind);
+      // The uploaded page decides which company it is; put its real link in the box so they match.
+      if (d.kind === 'COMPANY' && d.linkChanged) onUrl(`https://www.linkedin.com/company/${d.slug}/`);
+      onData(d);
+    }
     catch (e) { onData(null); setError((e as Error).message || 'Couldn’t read that file'); }
     finally { setBusy(false); if (file.current) file.current.value = ''; }
   };
@@ -163,6 +168,7 @@ export function LinkedInPicker({ kind, url, onUrl, data, onData, required }: {
           </div>
           {error && <p className="flex gap-1.5 text-xs text-danger"><AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />{error}</p>}
           {data?.kind === 'COMPANY' && <p className="text-xs text-ink-muted">{[data.name, rangeLabel(data.employeeRange), data.website].filter(Boolean).join(' · ')}</p>}
+          {data?.kind === 'COMPANY' && data.linkChanged && <p className="text-xs font-medium text-[#B45309]">The link didn’t match the page you uploaded, so it now points to {data.name ?? 'that company'}’s page. Check it’s the right company.</p>}
           {data?.kind === 'PROFILE' && <p className="text-xs text-ink-muted">{data.fullName} · {data.title ?? 'no current job'}{data.company && ` at ${data.company}`}{data.employmentType && ` · ${data.employmentType}`}{data.since && ` · since ${data.since}`}</p>}
         </div>
       )}
