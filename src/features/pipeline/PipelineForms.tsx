@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { usePicklist } from '@/lib/queries';
-import { addDaysISO, isPastLocal, localToInstant, nowLocalInput } from '@/lib/format';
+import { addDaysISO, isPastLocal, localToInstant } from '@/lib/format';
 import type { LifecycleStage, MeetingLevel, MeetingOutcome, StakeholderView } from '@/lib/types';
 import { useT } from '@/lib/i18n';
 import { BusyStrip } from '@/features/integrations/Google';
 import { useAuth } from '@/lib/auth';
 import { Modal } from '@/components/ui/overlay';
 import { Button, Checkbox, Field, Input, Select, Textarea } from '@/components/ui/ui';
+/** Past dates are allowed, so meetings that already happened can be logged. */
+const PAST_HINT = 'This date is in the past. That’s fine if you’re logging a meeting that already happened.';
 
 const OUTCOMES: { value: MeetingOutcome; hint: boolean }[] = [
   { value: 'COMPLETED_QUALIFIED', hint: true },
@@ -50,7 +52,7 @@ export function RecordOutcomeModal({ open, onClose, meeting, stakeholders = [] }
   }, { success: t('meeting.updated'), invalidate: [['account'], ['opportunity'], ['overdue-outcomes'], ['dashboard'], ['accounts'], ['tasks']], onSuccess: onClose });
 
   const completed = outcome.startsWith('COMPLETED');
-  const blocked = outcome === 'RESCHEDULED' ? !newStart || isPastLocal(newStart) : outcome === 'COMPLETED_FOLLOW_UP' && !nextStep.trim();
+  const blocked = outcome === 'RESCHEDULED' ? !newStart : outcome === 'COMPLETED_FOLLOW_UP' && !nextStep.trim();
 
   return (
     <Modal open={open} onClose={onClose} title={t('meeting.record', { level: meeting?.level ?? '' })} subtitle={meeting?.accountName}
@@ -66,7 +68,7 @@ export function RecordOutcomeModal({ open, onClose, meeting, stakeholders = [] }
           ))}
         </div>
         {outcome === 'RESCHEDULED' ? (
-          <Field label={t('meeting.newTime')} required error={isPastLocal(newStart) ? t('meeting.pastTime') : undefined}><Input type="datetime-local" min={nowLocalInput()} value={newStart} onChange={(e) => setNewStart(e.target.value)} /></Field>
+          <Field label={t('meeting.newTime')} required hint={isPastLocal(newStart) ? PAST_HINT : undefined}><Input type="datetime-local" value={newStart} onChange={(e) => setNewStart(e.target.value)} /></Field>
         ) : (
           <>
             <Field label={t('common.notes')}><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('meeting.notesPlaceholder')} /></Field>
@@ -115,10 +117,10 @@ export function BookMeetingModal({ open, onClose, accountId, stakeholders = [], 
 
   return (
     <Modal open={open} onClose={onClose} title={t('meeting.book')}
-      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={!start || isPastLocal(start)} loading={save.isPending} onClick={() => save.mutate(undefined)}>{t('meeting.bookButton')}</Button></>}>
+      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={!start} loading={save.isPending} onClick={() => save.mutate(undefined)}>{t('meeting.bookButton')}</Button></>}>
       <div className="grid grid-cols-3 gap-3">
         <Field label={t('meeting.level')}><Select value={level} onChange={(e) => setLevel(e.target.value as MeetingLevel)}>{(['L1', 'L2', 'L3', 'OTHER'] as const).map((l) => <option key={l}>{l}</option>)}</Select></Field>
-        <Field label={t('meeting.dateTime')} required className="col-span-2" error={isPastLocal(start) ? t('meeting.pastTime') : undefined}><Input type="datetime-local" min={nowLocalInput()} value={start} onChange={(e) => setStart(e.target.value)} /></Field>
+        <Field label={t('meeting.dateTime')} required className="col-span-2" hint={isPastLocal(start) ? PAST_HINT : undefined}><Input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
         <Field label={t('common.duration')}><Select value={duration} onChange={(e) => setDuration(e.target.value)}>{[30, 45, 60, 90].map((m) => <option key={m} value={m}>{t('common.minutes', { n: m })}</option>)}</Select></Field>
         <Field label={t('meeting.link')} className="col-span-2"><Input value={link} onChange={(e) => setLink(e.target.value)} /></Field>
         {start && <div className="col-span-3"><BusyStrip local={start} durationMin={Number(duration)} userIds={[user?.id, aeId]} /></div>}
@@ -239,10 +241,10 @@ export function RescheduleMeetingModal({ open, onClose, meeting }: {
   return (
     <Modal open={open} onClose={onClose} title={`Reschedule ${meeting?.level ?? ''} meeting`}
       subtitle={meeting?.scheduledStart ? `Currently ${new Date(meeting.scheduledStart).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}` : meeting?.accountName}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!start || isPastLocal(start)} loading={save.isPending} onClick={() => save.mutate(undefined)}>Reschedule</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!start} loading={save.isPending} onClick={() => save.mutate(undefined)}>Reschedule</Button></>}>
       <div className="grid grid-cols-3 gap-3">
-        <Field label="New date & time (IST)" required className="col-span-2" error={isPastLocal(start) ? 'This time is in the past. Pick a future date and time.' : undefined}>
-          <Input type="datetime-local" autoFocus min={nowLocalInput()} value={start} onChange={(e) => setStart(e.target.value)} />
+        <Field label="New date & time (IST)" required className="col-span-2" hint={isPastLocal(start) ? PAST_HINT : undefined}>
+          <Input type="datetime-local" autoFocus value={start} onChange={(e) => setStart(e.target.value)} />
         </Field>
         <Field label="Duration"><Select value={duration} onChange={(e) => setDuration(e.target.value)}>{[30, 45, 60, 90].map((m) => <option key={m} value={m}>{m} min</option>)}</Select></Field>
         <Field label="Meeting link" className="col-span-3"><Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://meet.google.com/…" /></Field>
