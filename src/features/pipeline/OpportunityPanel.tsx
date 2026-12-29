@@ -298,8 +298,8 @@ function DealCosts({ opportunityId, c, canEdit, licenses, mrr, aeName }: {
 
   const cpl = numOrNull(f.costPerLicense);
   const liveMrr = cpl != null && licenses != null ? Math.round(cpl * licenses * 100) / 100 : mrr ?? null;
-  const total = liveMrr != null || f.implementationCost || f.rmCost
-    ? (liveMrr ?? 0) * 12 + (numOrNull(f.implementationCost) ?? 0) + (numOrNull(f.rmCost) ?? 0) : null;
+  // Implementation cost is kept on its own and is not part of the total.
+  const total = liveMrr != null || f.rmCost ? (liveMrr ?? 0) * 12 + (numOrNull(f.rmCost) ?? 0) : null;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
   return (
@@ -312,7 +312,7 @@ function DealCosts({ opportunityId, c, canEdit, licenses, mrr, aeName }: {
         <Field label="Cost per licence (₹ / month)" hint={licenses != null ? `× ${licenses.toLocaleString('en-IN')} licences = ${inr(liveMrr)} MRR` : 'Add licences above to work out MRR'}>
           <Input type="number" min={0} step="0.01" disabled={!canEdit} value={f.costPerLicense} onChange={set('costPerLicense')} />
         </Field>
-        <Field label="Implementation cost (₹)"><Input type="number" min={0} step="0.01" disabled={!canEdit} value={f.implementationCost} onChange={set('implementationCost')} /></Field>
+        <Field label="Implementation cost (₹)" hint="Separate, not in the total"><Input type="number" min={0} step="0.01" disabled={!canEdit} value={f.implementationCost} onChange={set('implementationCost')} /></Field>
         <Field label="RM cost (₹)" hint="Added to the total deal"><Input type="number" min={0} step="0.01" disabled={!canEdit} value={f.rmCost} onChange={set('rmCost')} /></Field>
         <Field label="Upsell products">
           <Select disabled={!canEdit} value={f.upsellProducts} onChange={set('upsellProducts')}>
@@ -324,7 +324,8 @@ function DealCosts({ opportunityId, c, canEdit, licenses, mrr, aeName }: {
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-canvas px-3 py-2 text-xs">
         <span><span className="text-ink-muted">MRR</span> <b>{inr(liveMrr)}</b></span>
         <span><span className="text-ink-muted">Total deal, first year</span> <b>{inr(total)}</b>
-          <span className="text-ink-muted"> = MRR × 12 + implementation + RM</span></span>
+          <span className="text-ink-muted"> = MRR × 12 + RM</span></span>
+        {f.implementationCost.trim() !== '' && <span><span className="text-ink-muted">Implementation (separate)</span> <b>{inr(numOrNull(f.implementationCost))}</b></span>}
       </div>
       {canEdit && dirty && (
         <div className="mt-3 flex items-center justify-end gap-2">
