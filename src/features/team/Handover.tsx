@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowRight, Scale, Shuffle, User } from 'lucide-react';
+import { ArrowRight, Scale, Search, Shuffle, User } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { humanize } from '@/lib/format';
 import { Modal } from '@/components/ui/overlay';
-import { Button, Segmented, Select } from '@/components/ui/ui';
+import { Button, Checkbox, Input, Segmented, Select } from '@/components/ui/ui';
 
 interface Move { accountId: string; name: string; stage: string; status: string; weight: number; toUserId: string }
 interface Receiver { userId: string; name: string; loadBefore: number; accountsAdded: number; loadAfter: number }
@@ -16,7 +16,8 @@ type Strategy = 'BALANCED' | 'ROUND_ROBIN' | 'ONE';
 
 /**
  * Hand a person's accounts to the rest of the team (someone leaves, or changes role). The plan spreads accounts by load
- * (or round-robin, or all to one person); every row can be changed before applying.
+ * (or round-robin, or all to one person); every row can be changed before applying. Untick accounts to keep them where
+ * they are, so a single company can be moved on its own. Each receiver gets a notification for every account they get.
  */
 export function HandoverModal({ user, onClose }: { user: { id: string; fullName: string; role?: string; roles?: string[] } | null; onClose: () => void }) {
   const qc = useQueryClient();
@@ -29,7 +30,10 @@ export function HandoverModal({ user, onClose }: { user: { id: string; fullName:
   const [one, setOne] = useState('');
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setStrategy('BALANCED'); setOne(''); setEdits({}); }, [user?.id]);
+  // accounts left out of this handover (unticked); empty = move everything
+  const [skip, setSkip] = useState<Set<string>>(new Set());
+  const [find, setFind] = useState('');
+  useEffect(() => { setStrategy('BALANCED'); setOne(''); setEdits({}); setSkip(new Set()); setFind(''); }, [user?.id]);
   const plan = useQuery({
     queryKey: ['handover', user?.id, as, strategy, one],
     queryFn: () => api.get<Plan>(`/api/assignment/handover/${user!.id}`, { strategy, ...asParam, ...(strategy === 'ONE' && one ? { toUserId: one } : {}) }),
@@ -40,7 +44,11 @@ export function HandoverModal({ user, onClose }: { user: { id: string; fullName:
   useEffect(() => { setEdits({}); }, [strategy, one, as]);
   const p = plan.data ?? (strategy === 'ONE' ? undefined : base.data);
   const people = base.data?.receivers ?? [];
-  const moves = (p?.moves ?? []).map((m) => ({ ...m, toUserId: edits[m.accountId] ?? m.toUserId }));
+  const all = (p?.moves ?? []).map((m) => ({ ...m, toUserId: edits[m.accountId] ?? m.toUserId }));
+  const moves = all.filter((m) => !skip.has(m.accountId));
+  const shown = all.filter((m) => !find.trim() || m.name.toLowerCase().includes(find.trim().toLowerCase()));
+  const toggle = (id: string, on: boolean) => setSkip((cur) => { const n = new Set(cur); if (on) n.delete(id); else n.add(id); return n; });
+  const onlyThis = (id: string) => setSkip(new Set(all.map((m) => m.accountId).filter((x) => x !== id)));
   const totals = useMemo(() => {
     const t: Record<string, { n: number; w: number }> = {};
     for (const m of moves) { t[m.toUserId] ??= { n: 0, w: 0 }; t[m.toUserId].n++; t[m.toUserId].w += Number(m.weight); }
@@ -52,7 +60,7 @@ export function HandoverModal({ user, onClose }: { user: { id: string; fullName:
     setBusy(true);
     try {
       const r = await api.post<{ moved: number; remaining: number }>(`/api/assignment/handover/${user.id}`, { moves: moves.map((m) => ({ accountId: m.accountId, toUserId: m.toUserId })), as: as || null });
-      toast.success(`${r.moved} account${r.moved === 1 ? '' : 's'} handed over${r.remaining ? ` · ${r.remaining} still with ${user.fullName}` : ''}`);
+      toast.success(`${r.moved} account${r.moved === 1 ? '' : 's'} handed over${r.remaining ? ` · ${r.remaining} still with ${user.fullName}` : ''}. The new owners have been notified.`);
       ['accounts', 'users', 'report', 'capacity', 'handover', 'dashboard', 'sequences'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       onClose();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
@@ -64,7 +72,7 @@ export function HandoverModal({ user, onClose }: { user: { id: string; fullName:
       footer={<>
         <span className="mr-auto text-xs text-ink-muted">Open tasks, upcoming meetings and SQL credit move too. Their email sequences pause and pass to the new owner.</span>
         <Button onClick={onClose}>Not now</Button>
-        <Button variant="primary" disabled={!moves.length} loading={busy} onClick={apply}>Hand over {moves.length}</Button>
+        <Button variant="primary" disabled={!moves.length} loading={busy} onClick={apply}>{moves.length === 1 ? `Hand over ${moves[0].name}` : `Hand over ${moves.length}`}</Button>
       </>}>
       {(plan.error || base.error) && <p className="rounded-xl bg-canvas px-3 py-2 text-[13px] text-brand-navy">{((plan.error ?? base.error) as Error).message}</p>}
       {p && p.moves.length === 0 && <p className="py-6 text-center text-sm text-ink-muted">{user?.fullName} owns no accounts. Nothing to hand over.</p>}
@@ -106,18 +114,31 @@ export function HandoverModal({ user, onClose }: { user: { id: string; fullName:
                   );
                 })}
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[200px] flex-1">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+                  <Input className="pl-8" placeholder="Find a company to move on its own…" value={find} onChange={(e) => setFind(e.target.value)} />
+                </div>
+                <span className="text-xs text-ink-muted">{moves.length} of {all.length} ticked</span>
+                <Button size="sm" variant="ghost" onClick={() => setSkip(new Set())}>Tick all</Button>
+                <Button size="sm" variant="ghost" onClick={() => setSkip(new Set(all.map((m) => m.accountId)))}>Untick all</Button>
+              </div>
               <div className="max-h-[40vh] overflow-auto rounded-xl border border-line">
                 <table className="w-full text-[13px]">
                   <thead className="sticky top-0 bg-white"><tr className="border-b border-line text-left text-[11px] uppercase tracking-[0.08em] text-ink-muted">
-                    <th className="px-3 py-2 font-semibold">Account</th><th className="px-3 font-semibold">Stage</th><th className="w-56 px-3 font-semibold">Goes to</th>
+                    <th className="w-8 px-3 py-2" /><th className="px-3 py-2 font-semibold">Account</th><th className="px-3 font-semibold">Stage</th><th className="w-56 px-3 font-semibold">Goes to</th>
                   </tr></thead>
                   <tbody>
-                    {moves.map((m) => (
-                      <tr key={m.accountId} className="border-b border-line/60 last:border-0">
-                        <td className="px-3 py-1.5"><Link to={`/accounts/${m.accountId}`} className="font-medium hover:text-brand-forest">{m.name}</Link></td>
+                    {shown.map((m) => (
+                      <tr key={m.accountId} className={cn('group border-b border-line/60 last:border-0', skip.has(m.accountId) && 'opacity-45')}>
+                        <td className="px-3 py-1.5"><Checkbox checked={!skip.has(m.accountId)} onChange={(v) => toggle(m.accountId, v)} label="" /></td>
+                        <td className="px-3 py-1.5">
+                          <Link to={`/accounts/${m.accountId}`} className="font-medium hover:text-brand-forest">{m.name}</Link>
+                          <button type="button" onClick={() => onlyThis(m.accountId)} className="ml-2 text-2xs font-semibold text-brand-forest opacity-0 hover:underline group-hover:opacity-100">Only this one</button>
+                        </td>
                         <td className="px-3 text-xs text-ink-muted">{humanize(m.stage)}{m.status === 'INACTIVE' ? ' · inactive' : ''}</td>
                         <td className="px-3 py-1">
-                          <Select value={m.toUserId} onChange={(e) => setEdits((x) => ({ ...x, [m.accountId]: e.target.value }))}
+                          <Select value={m.toUserId} disabled={skip.has(m.accountId)} onChange={(e) => setEdits((x) => ({ ...x, [m.accountId]: e.target.value }))}
                             className={cn(edits[m.accountId] && 'border-brand-forest/40 font-medium')}>
                             {people.map((r) => <option key={r.userId} value={r.userId}>{r.name}</option>)}
                           </Select>
